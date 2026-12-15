@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Nuestro juego</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1a0f2e; overflow: hidden; touch-action: none; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById("c");
+const ctx = c.getContext("2d");
+function ajustar() { c.width = innerWidth; c.height = innerHeight; }
+ajustar(); addEventListener("resize", ajustar);
+
+// Jugador (por ahora un círculo borgoña)
+const yo = { x: 200, y: 300, color: "#7b1e3a" };
+let destino = null;
+
+function tocar(e) {
+  const t = e.touches ? e.touches[0] : e;
+  destino = { x: t.clientX, y: t.clientY };
+}
+c.addEventListener("touchstart", tocar);
+c.addEventListener("touchmove", tocar);
+c.addEventListener("touchend", () => destino = null);
+c.addEventListener("mousedown", tocar);
+c.addEventListener("mouseup", () => destino = null);
+
+function bucle() {
+  if (destino) {
+    const dx = destino.x - yo.x, dy = destino.y - yo.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 4) { yo.x += dx / d * 3; yo.y += dy / d * 3; }
+  }
+  ctx.fillStyle = "#1a0f2e";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = yo.color;
+  ctx.beginPath();
+  ctx.arc(yo.x, yo.y, 18, 0, Math.PI * 2);
+  ctx.fill();
+  requestAnimationFrame(bucle);
+}
+bucle();
+</script>
+</body>
+</html>
