@@ -4,24 +4,40 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Nuestro juego</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  html, body { margin: 0; height: 100%; background: #1a0f2e; overflow: hidden; touch-action: none; }
-  canvas { display: block; }
+  html, body { margin:0; height:100%; background:#1a0f2e; overflow:hidden; touch-action:none; font-family:sans-serif; color:#fff; }
+  canvas { display:block; }
+  #menu { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:#1a0f2e; }
+  button, input { font-size:18px; padding:12px 18px; border-radius:10px; border:none; }
+  button { background:#7b1e3a; color:#fff; }
+  input { width:140px; text-align:center; }
+  #estado { position:fixed; top:8px; left:0; right:0; text-align:center; font-size:15px; opacity:.85; pointer-events:none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="estado"></div>
+<div id="menu">
+  <h2>Nuestro juego</h2>
+  <button id="crear">Crear sala</button>
+  <div>o</div>
+  <input id="codigo" placeholder="Código" inputmode="numeric" maxlength="4">
+  <button id="unirme">Unirme</button>
+</div>
 <script>
 const c = document.getElementById("c");
 const ctx = c.getContext("2d");
-function ajustar() { c.width = innerWidth; c.height = innerHeight; }
+const estado = document.getElementById("estado");
+const menu = document.getElementById("menu");
+function ajustar(){ c.width = innerWidth; c.height = innerHeight; }
 ajustar(); addEventListener("resize", ajustar);
 
-// Jugador (por ahora un círculo borgoña)
-const yo = { x: 200, y: 300, color: "#7b1e3a" };
-let destino = null;
+const yo   = { x: c.width*0.3, y: c.height*0.5, color: "#7b1e3a" };
+const otro = { x: c.width*0.7, y: c.height*0.5, color: "#6a3df0", visible: false };
+let destino = null, conn = null;
 
-function tocar(e) {
+function tocar(e){
   const t = e.touches ? e.touches[0] : e;
   destino = { x: t.clientX, y: t.clientY };
 }
@@ -31,21 +47,68 @@ c.addEventListener("touchend", () => destino = null);
 c.addEventListener("mousedown", tocar);
 c.addEventListener("mouseup", () => destino = null);
 
-function bucle() {
-  if (destino) {
+function configurar(){
+  conn.on("open", () => {
+    estado.textContent = "¡Conectados!";
+    setTimeout(() => estado.textContent = "", 3000);
+  });
+  conn.on("data", d => {
+    otro.x = d.x * c.width;
+    otro.y = d.y * c.height;
+    otro.visible = true;
+  });
+  conn.on("close", () => estado.textContent = "Se desconectó tu pareja");
+}
+
+document.getElementById("crear").onclick = () => {
+  const codigo = String(Math.floor(1000 + Math.random()*9000));
+  const peer = new Peer("512play-" + codigo);
+  menu.style.display = "none";
+  estado.textContent = "Código de la sala: " + codigo + " (esperando a tu pareja...)";
+  peer.on("connection", cn => { conn = cn; configurar(); });
+  peer.on("error", e => {
+    estado.textContent = "Error: " + e.type + ". Recarga e intenta de nuevo.";
+  });
+};
+
+document.getElementById("unirme").onclick = () => {
+  const codigo = document.getElementById("codigo").value.trim();
+  if (!codigo) return;
+  yo.color = "#6a3df0"; otro.color = "#7b1e3a";
+  yo.x = c.width*0.7; otro.x = c.width*0.3;
+  const peer = new Peer();
+  menu.style.display = "none";
+  estado.textContent = "Conectando...";
+  peer.on("open", () => {
+    conn = peer.connect("512play-" + codigo);
+    configurar();
+  });
+  peer.on("error", e => {
+    estado.textContent = "Error: " + e.type + ". Revisa el código y recarga.";
+  });
+};
+
+setInterval(() => {
+  if (conn && conn.open) conn.send({ x: yo.x / c.width, y: yo.y / c.height });
+}, 50);
+
+function bucle(){
+  if (destino){
     const dx = destino.x - yo.x, dy = destino.y - yo.y;
     const d = Math.hypot(dx, dy);
-    if (d > 4) { yo.x += dx / d * 3; yo.y += dy / d * 3; }
+    if (d > 4){ yo.x += dx/d*3; yo.y += dy/d*3; }
   }
   ctx.fillStyle = "#1a0f2e";
   ctx.fillRect(0, 0, c.width, c.height);
+  if (otro.visible){
+    ctx.fillStyle = otro.color;
+    ctx.beginPath(); ctx.arc(otro.x, otro.y, 18, 0, Math.PI*2); ctx.fill();
+  }
   ctx.fillStyle = yo.color;
-  ctx.beginPath();
-  ctx.arc(yo.x, yo.y, 18, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.beginPath(); ctx.arc(yo.x, yo.y, 18, 0, Math.PI*2); ctx.fill();
   requestAnimationFrame(bucle);
 }
 bucle();
 </script>
 </body>
-</html>2
+</html>
