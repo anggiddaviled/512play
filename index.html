@@ -24,22 +24,30 @@
   <div>o</div>
   <input id="codigo" placeholder="Código" inputmode="numeric" maxlength="4">
   <button id="unirme">Unirme</button>
+  <div>o</div>
+  <button id="solo" style="background:#3a2a55">Probar yo sola</button>
 </div>
 <script>
 const c = document.getElementById("c");
 const ctx = c.getContext("2d");
 const estado = document.getElementById("estado");
 const menu = document.getElementById("menu");
-function ajustar(){ c.width = innerWidth; c.height = innerHeight; }
+let s = 1, ox = 0, oy = 0;
+function ajustar(){
+  c.width = innerWidth; c.height = innerHeight;
+  s = Math.min(c.width/360, c.height/640);
+  ox = (c.width - 360*s)/2; oy = (c.height - 640*s)/2;
+}
 ajustar(); addEventListener("resize", ajustar);
 
-const yo   = { x: c.width*0.3, y: c.height*0.5, color: "#7b1e3a" };
-const otro = { x: c.width*0.7, y: c.height*0.5, color: "#6a3df0", visible: false };
-let destino = null, conn = null;
+const yo   = { x:110, y:420, tipo:"ella" };
+const otro = { x:250, y:420, tipo:"el", visible:false };
+const placa1 = { x:70, y:480 }, placa2 = { x:290, y:480 };
+let destino = null, conn = null, abierta = false;
 
 function tocar(e){
   const t = e.touches ? e.touches[0] : e;
-  destino = { x: t.clientX, y: t.clientY };
+  destino = { x:(t.clientX-ox)/s, y:(t.clientY-oy)/s };
 }
 c.addEventListener("touchstart", tocar);
 c.addEventListener("touchmove", tocar);
@@ -52,11 +60,7 @@ function configurar(){
     estado.textContent = "¡Conectados!";
     setTimeout(() => estado.textContent = "", 3000);
   });
-  conn.on("data", d => {
-    otro.x = d.x * c.width;
-    otro.y = d.y * c.height;
-    otro.visible = true;
-  });
+  conn.on("data", d => { otro.x = d.x; otro.y = d.y; otro.visible = true; });
   conn.on("close", () => estado.textContent = "Se desconectó tu pareja");
 }
 
@@ -66,46 +70,108 @@ document.getElementById("crear").onclick = () => {
   menu.style.display = "none";
   estado.textContent = "Código de la sala: " + codigo + " (esperando a tu pareja...)";
   peer.on("connection", cn => { conn = cn; configurar(); });
-  peer.on("error", e => {
-    estado.textContent = "Error: " + e.type + ". Recarga e intenta de nuevo.";
-  });
+  peer.on("error", e => { estado.textContent = "Error: " + e.type + ". Recarga e intenta de nuevo."; });
 };
 
 document.getElementById("unirme").onclick = () => {
   const codigo = document.getElementById("codigo").value.trim();
   if (!codigo) return;
-  yo.color = "#6a3df0"; otro.color = "#7b1e3a";
-  yo.x = c.width*0.7; otro.x = c.width*0.3;
+  yo.tipo = "el"; otro.tipo = "ella"; yo.x = 250; otro.x = 110;
   const peer = new Peer();
   menu.style.display = "none";
   estado.textContent = "Conectando...";
-  peer.on("open", () => {
-    conn = peer.connect("512play-" + codigo);
-    configurar();
-  });
-  peer.on("error", e => {
-    estado.textContent = "Error: " + e.type + ". Revisa el código y recarga.";
-  });
+  peer.on("open", () => { conn = peer.connect("512play-" + codigo); configurar(); });
+  peer.on("error", e => { estado.textContent = "Error: " + e.type + ". Revisa el código y recarga."; });
+};
+
+document.getElementById("solo").onclick = () => {
+  menu.style.display = "none";
+  otro.visible = true; otro.x = placa2.x; otro.y = placa2.y;
+  estado.textContent = "Modo prueba: tu pareja está en la placa derecha";
 };
 
 setInterval(() => {
-  if (conn && conn.open) conn.send({ x: yo.x / c.width, y: yo.y / c.height });
+  if (conn && conn.open) conn.send({ x: yo.x, y: yo.y });
 }, 50);
+
+function cerca(p, q){ return Math.hypot(p.x-q.x, p.y-q.y) < 26; }
+
+function persona(p){
+  const ella = p.tipo === "ella";
+  ctx.fillStyle = ella ? "#7b1e3a" : "#1b1b1f";
+  ctx.beginPath(); ctx.arc(p.x, p.y+8, 12, 0, 6.3); ctx.fill();
+  if (ella){
+    ctx.fillStyle = "#7b1e3a";
+    ctx.beginPath(); ctx.arc(p.x, p.y-8, 12, 0, 6.3); ctx.fill();
+  }
+  ctx.fillStyle = ella ? "#c68b59" : "#e3c2a5";
+  ctx.beginPath(); ctx.arc(p.x, p.y-6, 8, 0, 6.3); ctx.fill();
+  if (!ella){
+    ctx.fillStyle = "#000";
+    ctx.beginPath(); ctx.arc(p.x, p.y-8, 9, Math.PI, 6.3); ctx.fill();
+  }
+  ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.arc(p.x-3, p.y-5, 1.3, 0, 6.3); ctx.fill();
+  if (ella){ ctx.beginPath(); ctx.arc(p.x+3, p.y-5, 1.3, 0, 6.3); ctx.fill(); }
+}
+
+function escenario(p1, p2){
+  ctx.fillStyle = "#241538"; ctx.fillRect(0, 0, 360, 640);
+  ctx.fillStyle = "#3a2a55"; ctx.fillRect(0, 240, 360, 140);
+  ctx.fillStyle = "#f9d9e4"; ctx.fillRect(20, 50, 320, 190);
+  const cols = ["#ffffff", "#bfe8c9", "#fff3b0", "#f9c6d8"];
+  for (let i = 0; i < 8; i++){ ctx.fillStyle = cols[i%4]; ctx.fillRect(20+i*40, 50, 40, 36); }
+  ctx.fillStyle = "#6b4a2f"; ctx.fillRect(155, 130, 50, 110);
+  ctx.fillStyle = "#bfe8c9"; ctx.fillRect(40, 110, 90, 70); ctx.fillRect(230, 110, 90, 70);
+  ctx.fillStyle = "#5b3b5e"; ctx.font = "bold 16px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("HELADERÍA", 180, 112);
+  // carrito de madera
+  ctx.fillStyle = "#f9c6d8"; ctx.fillRect(244, 258, 82, 12);
+  ctx.fillStyle = "#a0714a"; ctx.fillRect(250, 270, 70, 34);
+  ctx.fillStyle = "#5b3b2a";
+  ctx.beginPath(); ctx.arc(262, 308, 7, 0, 6.3); ctx.fill();
+  ctx.beginPath(); ctx.arc(308, 308, 7, 0, 6.3); ctx.fill();
+  // mesas y banquitos de madera
+  ctx.fillStyle = "#a0714a";
+  ctx.beginPath(); ctx.arc(70, 290, 18, 0, 6.3); ctx.fill();
+  ctx.beginPath(); ctx.arc(150, 330, 18, 0, 6.3); ctx.fill();
+  ctx.fillStyle = "#8a5f3b";
+  [[40,290],[100,290],[120,330],[180,330]].forEach(b => { ctx.beginPath(); ctx.arc(b[0], b[1], 7, 0, 6.3); ctx.fill(); });
+  // placas
+  [[placa1, p1], [placa2, p2]].forEach(a => {
+    ctx.fillStyle = a[1] ? "#7dffb0" : "#e8c46a";
+    ctx.beginPath(); ctx.arc(a[0].x, a[0].y, 24, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+  });
+  ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = "13px sans-serif";
+  ctx.fillText("Cada uno en una placa", 180, 525);
+  // reja
+  if (!abierta){
+    ctx.fillStyle = "#6a3df0"; ctx.fillRect(100, 552, 160, 8);
+    for (let x = 104; x < 260; x += 20) ctx.fillRect(x, 540, 5, 30);
+  } else {
+    ctx.fillStyle = "#bfe8c9"; ctx.font = "bold 16px sans-serif";
+    ctx.fillText("¡Se abrió! Continuará...", 180, 600);
+  }
+}
 
 function bucle(){
   if (destino){
-    const dx = destino.x - yo.x, dy = destino.y - yo.y;
-    const d = Math.hypot(dx, dy);
-    if (d > 4){ yo.x += dx/d*3; yo.y += dy/d*3; }
+    const dx = destino.x-yo.x, dy = destino.y-yo.y, d = Math.hypot(dx, dy);
+    if (d > 3){ yo.x += dx/d*2.4; yo.y += dy/d*2.4; }
   }
-  ctx.fillStyle = "#1a0f2e";
-  ctx.fillRect(0, 0, c.width, c.height);
-  if (otro.visible){
-    ctx.fillStyle = otro.color;
-    ctx.beginPath(); ctx.arc(otro.x, otro.y, 18, 0, Math.PI*2); ctx.fill();
-  }
-  ctx.fillStyle = yo.color;
-  ctx.beginPath(); ctx.arc(yo.x, yo.y, 18, 0, Math.PI*2); ctx.fill();
+  yo.x = Math.max(14, Math.min(346, yo.x));
+  yo.y = Math.max(250, Math.min(626, yo.y));
+  const p1 = cerca(yo, placa1) || (otro.visible && cerca(otro, placa1));
+  const p2 = cerca(yo, placa2) || (otro.visible && cerca(otro, placa2));
+  if (p1 && p2) abierta = true;
+  if (!abierta && yo.x > 95 && yo.x < 265 && yo.y > 545) yo.y = 545;
+  ctx.fillStyle = "#1a0f2e"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  escenario(p1, p2);
+  if (otro.visible) persona(otro);
+  persona(yo);
+  ctx.restore();
   requestAnimationFrame(bucle);
 }
 bucle();
