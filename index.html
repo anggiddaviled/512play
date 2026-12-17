@@ -1072,6 +1072,47 @@ function bucle6(){
   cercaCarrito = cerca;
 }
 bucle6();
+  // ===== HITO 7: salida al siguiente mapa =====
+let nivelCompleto = false;   // queda listo para conectar el Nivel 2
+
+const pasable7 = pasable;
+pasable = function(x, y){
+  if (yo.zona === "camino") return x >= 10 && x <= 350 && y >= 260 && y <= 330;
+  return pasable7(x, y);
+};
+const cambiarZona7 = cambiarZona;
+cambiarZona = function(p, z){
+  cambiarZona7(p, z);
+  if (z === "camino"){ p.x = 30; p.y = 295; }
+};
+
+function bucle7(){
+  requestAnimationFrame(bucle7);
+  if (!libre) return;
+  // Salida: borde de la calle del lado del carrito, tras ganar las oleadas
+  if (ola.f === "ganado" && yo.zona === "fuera" && yo.x >= 342 && yo.y >= 250 && yo.y <= 333){
+    cambiarZona(yo, "camino");
+    destino = null; abierto = false; pintar();
+    enviar({ ev:"zona", z:"camino" });
+  }
+  if (ella.zona === "camino" && el.zona === "camino") nivelCompleto = true;
+  if (yo.zona !== "camino") return;
+
+  barraBtn.style.display = "none";
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  // PROPUESTA: mapa provisional del siguiente tramo
+  ctx.fillStyle = "#1f2a22"; ctx.fillRect(0, 0, 360, 640);
+  ctx.fillStyle = "#6b5844"; ctx.fillRect(0, 250, 360, 95);
+  for (let i = 0; i < 9; i++){
+    circulo(25 + i*42, 225 - (i%3)*22, 18, "#2f4a35");
+    circulo(10 + i*44, 375 + (i%2)*30, 20, "#2f4a35");
+  }
+  [ella, el].sort((a, b) => a.y-b.y).forEach(p => {
+    persona(p, T()); barraVida(p, CFG.vida);
+  });
+  ctx.restore();
+}
+bucle7();
 </script>
 </body>
 </html>
