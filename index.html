@@ -939,6 +939,139 @@ function bucle5(){
   ctx.restore();
 }
 bucle5();2
+  // ===== HITO 6: carrito y minijuego =====
+const SABORES = { Chocolate:"#6b3f2a", Vainilla:"#f7e7b0", Fresa:"#f48fb1", Arequipe:"#c8873a", Coco:"#ffffff" };
+let abierto = false, cercaCarrito = false, mio = [], enviado = false;
+let listoMio = false, listoSuyo = false, suyo = null, deshacer = false, audio = null;
+
+const panel = document.createElement("div");
+panel.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:20;padding:14px;border-radius:14px;background:#140a28f5;border:2px solid #f9c6d8;text-align:center;display:none;max-height:80%;overflow:auto";
+document.body.appendChild(panel);
+const medalla = document.createElement("div");
+medalla.style.cssText = "position:fixed;top:36px;right:10px;font-size:26px;display:none";
+medalla.textContent = "🍦🏅";
+document.body.appendChild(medalla);
+
+function sonido(){
+  if (!audio) return;
+  [523, 659, 784].forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i*0.12;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.3);
+    o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t+0.3);
+  });
+}
+function estrella(){
+  const e = document.createElement("div");
+  e.textContent = "⭐";
+  e.style.cssText = "position:fixed;left:0;right:0;top:28%;text-align:center;font-size:110px;z-index:30;pointer-events:none";
+  document.body.appendChild(e); sonido();
+  setTimeout(() => e.remove(), 1500);
+}
+function texto(t){
+  const d = document.createElement("div");
+  d.textContent = t; d.style.margin = "8px"; panel.appendChild(d);
+}
+function boton(t, accion, color){
+  const b = document.createElement("button");
+  b.textContent = t; b.style.margin = "4px";
+  if (color){ b.style.background = color; b.style.color = "#222"; }
+  b.onclick = () => {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume(); accion();
+  };
+  panel.appendChild(b);
+}
+function cono(bolas, seDeshace){
+  const d = document.createElement("div");
+  [...bolas].reverse().forEach(n => {
+    const b = document.createElement("div");
+    b.style.cssText = "width:46px;height:40px;border-radius:50%;margin:0 auto -8px;transition:all .8s;background:" + SABORES[n];
+    d.appendChild(b);
+    if (seDeshace) setTimeout(() => { b.style.opacity = 0; b.style.transform = "translateY(40px) scaleY(.2)"; }, 50);
+  });
+  const k = document.createElement("div");
+  k.style.cssText = "width:0;height:0;margin:0 auto;border-left:24px solid transparent;border-right:24px solid transparent;border-top:55px solid #d99a4e";
+  d.appendChild(k); panel.appendChild(d);
+}
+
+function pintar(){
+  panel.innerHTML = "";
+  panel.style.display = abierto || suyo ? "block" : "none";
+  medalla.style.display = listoMio && listoSuyo ? "block" : "none";
+  if (suyo){
+    texto("Te preparó este cono. ¿Es tu favorito?");
+    cono(suyo); texto(suyo.join(" y "));
+    boton("Sí", () => responder(true));
+    boton("No", () => responder(false));
+    return;
+  }
+  if (!abierto) return;
+  if (listoMio){
+    texto("¡Tu cono quedó listo!"); cono(mio);
+  } else {
+    texto(deshacer ? "No era... intenta otra vez" : "Adivina su sabor favorito (elige 2)");
+    cono(mio, deshacer);
+    if (deshacer){
+      setTimeout(() => { deshacer = false; mio = []; pintar(); }, 1000);
+      return;
+    }
+    if (enviado) texto("Esperando respuesta...");
+    else {
+      Object.keys(SABORES).forEach(n => boton(n, () => {
+        if (mio.length < 2) mio.push(n);
+        pintar();
+      }, SABORES[n]));
+      texto("");
+      boton("Borrar", () => { mio = []; pintar(); });
+      if (mio.length === 2) boton("Enviar", () => {
+        enviado = true;
+        if (conn) enviar({ ev:"cono", s:mio }); else suyo = [...mio];   // modo prueba
+        pintar();
+      });
+    }
+  }
+  boton("Cerrar", () => { abierto = false; pintar(); });
+}
+function responder(ok){
+  suyo = null;
+  if (ok){ listoSuyo = true; estrella(); }
+  if (conn) enviar({ ev:"resp", ok:ok }); else resultado(ok);
+  pintar();
+}
+function resultado(ok){
+  enviado = false;
+  if (ok){ listoMio = true; estrella(); } else { deshacer = true; abierto = true; }
+  pintar();
+}
+
+const configurarBase6 = configurar;
+configurar = function(){
+  const orig = conn.on.bind(conn);
+  conn.on = (ev, f) => orig(ev, ev !== "data" ? f : d => {
+    if (d.ev === "cono"){ suyo = d.s; pintar(); }
+    else if (d.ev === "resp") resultado(d.ok);
+    else f(d);
+  });
+  configurarBase6();
+};
+
+// ---- Botón temporal para probar sin pelear ----
+const atajo2 = document.createElement("button");
+atajo2.textContent = "Ir al carrito";
+atajo2.style.cssText = "position:fixed;top:72px;left:10px;font-size:13px;padding:6px 10px;display:none";
+atajo2.onclick = () => { fase4("fin"); ola.f = "ganado"; };
+document.body.appendChild(atajo2);
+
+function bucle6(){
+  requestAnimationFrame(bucle6);
+  if (!libre) return;
+  atajo2.style.display = est === "no" && !enOlas() && esJefe() ? "block" : "none";
+  const cerca = ola.f === "ganado" && yo.zona === "fuera" && yo.x > 240 && yo.x < 350 && yo.y > 315;
+  if (cerca && !cercaCarrito){ abierto = true; destino = null; pintar(); }
+  cercaCarrito = cerca;
+}
+bucle6();
 </script>
 </body>
 </html>
