@@ -586,6 +586,163 @@ function bucle3(){
   ctx.restore();
 }
 bucle3();
+  // ===== HITO 4: El Desdibujado y tutorial =====
+const EN = {                       // valores ajustables
+  persigue:1.8, aviso:0.9, embiste:0.45, vel:35, velEmbiste:230,
+  golpe:10, charco:5, duraCharco:3
+};
+muneco.max = 200;
+let est = "no", tEst = 0, ex = 180, ey = 300, dir = {x:0, y:0};
+let charcos = [], yaGolpeo = [], ultCharco = 0, ultEnvio = 0;
+let listoElla = false, listoEl = false, cajaVista = false, antes4 = T();
+
+const hayEnemigo = () => est !== "no" && est !== "fin";
+const esJefe = () => !conn || soyHost;
+Object.defineProperty(muneco, "x", { get:() => hayEnemigo() ? ex : -999, set:() => {} });
+
+golpear = function(dano){
+  if (hayEnemigo() && est !== "borrado") muneco.vida = Math.max(0, muneco.vida - dano);
+};
+const nuevoClienteBase = nuevoCliente;
+nuevoCliente = function(){ if (!hayEnemigo()) nuevoClienteBase(); };
+
+function fase4(n){ est = n; tEst = T(); }
+
+// ---- Cuadro del tutorial ----
+const cuadro = document.createElement("div");
+cuadro.style.cssText = "position:fixed;top:70px;left:16px;right:16px;padding:14px;border-radius:12px;background:#140a28ee;border:2px solid #8a6cf0;font-size:15px;line-height:1.5;display:none;white-space:pre-line";
+document.body.appendChild(cuadro);
+cuadro.onpointerdown = () => {
+  cajaVista = true; cuadro.style.display = "none";
+  if (yo.tipo === "ella") listoElla = true; else listoEl = true;
+  enviar({ ev:"listo", quien:yo.tipo });
+};
+
+// La conexión ahora también envía al enemigo
+configurar = function(){
+  conn.on("open", alAbrir);
+  conn.on("data", d => {
+    if (d.ev === "start"){ startCine(); return; }
+    if (d.ev === "hab"){ lanzar(d.n, d.obj); return; }
+    if (d.ev === "zona"){ cambiarZona(otro, d.z); return; }
+    if (d.ev === "cliente"){ nuevoCliente(); return; }
+    if (d.ev === "servir"){ if (cliente) cliente.servido = T(); return; }
+    if (d.ev === "listo"){ if (d.quien === "ella") listoElla = true; else listoEl = true; return; }
+    if (d.ev === "enemigo"){
+      if (d.e !== est){ est = d.e; tEst = T() - d.t; if (est === "sale"){ cliente = null; cajaVista = false; } }
+      ex = d.x; ey = muneco.y = d.y; dir = d.dir; charcos = d.ch;
+      muneco.vida = d.hp; ella.vida = d.va; el.vida = d.vb;
+      return;
+    }
+    if (libre){ otro.x = d.x; otro.y = d.y; }
+  });
+  conn.on("close", () => estado.textContent = "Se desconectó tu pareja");
+  if (conn.open) alAbrir();
+};
+
+function herir(p, n){
+  const protegido = activo("escudo") || (activo("jaula") && jaula.obj === p);
+  if (!protegido) p.vida = Math.max(1, p.vida - n);   // en el tutorial nadie muere
+}
+
+// ---- Cerebro del enemigo (solo en el teléfono anfitrión) ----
+function pensar(t, dt){
+  if ((est === "no" || est === "fin") && cliente && cliente.servido && t - cliente.servido > 1){
+    cliente = null; muneco.vida = muneco.max; ella.vida = el.vida = CFG.vida;
+    charcos = []; flechas = []; listoElla = listoEl = false; cajaVista = false;
+    fase4("sale");
+  }
+  if (!hayEnemigo()) return;
+  const afuera = [ella, el].filter(p => p.zona === "fuera" && (conn || p === yo));
+  if (muneco.vida <= 0 && est !== "borrado"){ charcos = []; fase4("borrado"); }
+  const dur = t - tEst;
+
+  if (est === "sale"){ ex = 180; ey = 380 - 80*Math.min(1, dur/2); if (dur > 2) fase4("espera"); }
+  else if (est === "espera"){ if (afuera.length) fase4("tutorial"); }
+  else if (est === "tutorial"){
+    if (conn ? (listoElla && listoEl) : (listoElla || listoEl)) fase4("persigue");
+  }
+  else if (est === "borrado"){ if (dur > 2) fase4("fin"); }
+  else if (activo("jaula") && jaula.obj === muneco){ tEst += dt; }   // inmovilizado
+  else if (afuera.length){
+    const obj = afuera.sort((a, b) => Math.hypot(a.x-ex, a.y-ey) - Math.hypot(b.x-ex, b.y-ey))[0];
+    const dx = obj.x-ex, dy = obj.y-ey, d = Math.hypot(dx, dy) || 1;
+    if (est === "persigue"){
+      if (d > 20){ ex += dx/d*EN.vel*dt; ey += dy/d*EN.vel*dt; }
+      if (dur > EN.persigue){ dir = { x:dx/d, y:dy/d }; fase4("aviso"); }
+    } else if (est === "aviso"){
+      if (dur > EN.aviso){ yaGolpeo = []; fase4("embiste"); }
+    } else if (est === "embiste"){
+      ex = Math.max(20, Math.min(340, ex + dir.x*EN.velEmbiste*dt));
+      ey = Math.max(250, Math.min(378, ey + dir.y*EN.velEmbiste*dt));
+      afuera.forEach(p => {
+        if (!yaGolpeo.includes(p) && Math.hypot(p.x-ex, p.y-ey) < 22){ herir(p, EN.golpe); yaGolpeo.push(p); }
+      });
+      if (t - ultCharco > 0.12){ charcos.push({ x:ex, y:ey+12, fin:t+EN.duraCharco }); ultCharco = t; }
+      if (dur > EN.embiste) fase4("persigue");
+    }
+  }
+  charcos = charcos.filter(q => q.fin > t);
+  afuera.forEach(p => {
+    if (charcos.some(q => Math.hypot(p.x-q.x, p.y+8-q.y) < 14)) herir(p, EN.charco*dt);
+  });
+  muneco.y = ey;
+}
+
+// ---- Dibujo del Desdibujado ----
+function desdibujado(x, y, alfa){
+  const t = T(), v = () => Math.sin(t*25 + Math.random()*6)*1.5;
+  ctx.save(); ctx.globalAlpha = alfa;
+  circulo(x+v(), y+6, 11, "#2a2233");
+  circulo(x+v(), y-9, 12, "#211b2b");
+  ctx.strokeStyle = "#4a2340"; ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x-8, y+2); ctx.lineTo(x-20+v(), y+18);
+  ctx.moveTo(x+8, y+2); ctx.lineTo(x+20+v(), y+18);
+  ctx.stroke();
+  circulo(x-4, y-10, 2, "#e7c6ff"); circulo(x+4, y-10, 2, "#e7c6ff");
+  ctx.restore();
+}
+
+function bucle4(){
+  requestAnimationFrame(bucle4);
+  const t = T(), dt = Math.min(t-antes4, 0.1); antes4 = t;
+  if (!libre) return;
+  if (esJefe()){
+    pensar(t, dt);
+    if (t - ultEnvio > 0.1){
+      ultEnvio = t;
+      enviar({ ev:"enemigo", e:est, t:t-tEst, x:ex, y:ey, dir:dir, ch:charcos,
+        hp:muneco.vida, va:ella.vida, vb:el.vida });
+    }
+  }
+  barraBtn.querySelectorAll('[data-n="dano"]').forEach(b => b.style.display = "none");
+
+  if (est === "tutorial" && !cajaVista){
+    cuadro.textContent = "¡El Desdibujado!\nToca el suelo para moverte y esquiva la línea roja y los charcos.\n" +
+      (yo.tipo === "ella" ? "Escudo: protege y cura (estén cerca).\nLatido: alarga la jaula."
+        : "Jaula: tócala y luego al enemigo.\nArco: tócalo varias veces.\nDragón: ataca solo.") +
+      "\n\n(Toca este cuadro para empezar)";
+    cuadro.style.display = "block";
+  } else cuadro.style.display = "none";
+
+  if (!hayEnemigo()) return;
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  if (yo.zona === "fuera"){
+    charcos.forEach(q => circulo(q.x, q.y, 10, "rgba(15,5,25,.6)"));
+    if (est === "aviso"){
+      ctx.strokeStyle = "#ff4d5e"; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex+dir.x*100, ey+dir.y*100); ctx.stroke();
+    }
+    desdibujado(ex, ey, est === "borrado" ? Math.max(0, 1-(t-tEst)/2) : 1);
+  } else {
+    if (est === "sale") desdibujado(180, 390 - 330*Math.min(1, (t-tEst)/2), 1);
+    ctx.fillStyle = "#5b3b5e"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("¡Salgan a enfrentarlo!", 180, 90);
+  }
+  ctx.restore();
+}
+bucle4();
 </script>
 </body>
 </html>
