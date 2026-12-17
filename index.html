@@ -256,6 +256,211 @@ function bucle(){
   requestAnimationFrame(bucle);
 }
 bucle();
+  // ===== HITO 2: habilidades y barras de vida =====
+// Valores ajustables (tiempos en segundos)
+const CFG = {
+  vida:100, cerca:90, prueba:20,
+  escudo:{dura:3, cd:5, cura:0.15},
+  latido:{dura:2, cd:3},
+  jaula:{dura:1.5, duraLatido:2, cd:5},
+  arco:{dura:10, cdCerca:3, cdLejos:5, dano:5, entre:0.25},
+  dragon:{dura:3, cd:5, dano:6, cada:0.5}
+};
+ella.vida = el.vida = CFG.vida;
+const muneco = { x:180, y:290, vida:200, max:200 };
+const OBJ = { ella, el, muneco };
+const fx = {}, listo = {};
+let jaula = null, drag = null, flechas = [], sigFlecha = 0;
+let arcoAbierto = false, apuntando = false, tocandoMira = false;
+let antes = Date.now()/1000, fase = 0, relojAviso = null, rolBarra = "";
+
+const T = () => Date.now()/1000;
+const activo = n => T() < (fx[n] || 0);
+const juntos = () => Math.hypot(ella.x-el.x, ella.y-el.y) <= CFG.cerca;
+function aviso(txt){
+  estado.textContent = txt;
+  clearTimeout(relojAviso);
+  relojAviso = setTimeout(() => estado.textContent = "", 2000);
+}
+
+// ---- Activar habilidades ----
+function lanzar(n, obj){
+  const t = T();
+  if (n === "dano"){
+    [ella, el].forEach(p => {
+      const protegido = activo("escudo") || (activo("jaula") && jaula.obj === p);
+      if (!protegido) p.vida = Math.max(1, p.vida - CFG.prueba);
+    });
+  }
+  if (n === "escudo" || n === "latido"){
+    fx[n] = t + CFG[n].dura; listo[n] = fx[n] + CFG[n].cd;
+  }
+  if (n === "jaula"){
+    const d = activo("latido") ? CFG.jaula.duraLatido : CFG.jaula.dura;
+    jaula = { obj:OBJ[obj] };
+    fx.jaula = t + d; listo.jaula = fx.jaula + CFG.jaula.cd;
+  }
+  if (n === "arco"){
+    if (!activo("arco")){ fx.arco = t + CFG.arco.dura; arcoAbierto = true; }
+    flechas.push({ x:el.x, y:el.y });
+    sigFlecha = t + CFG.arco.entre;
+  }
+  if (n === "dragon"){
+    fx.dragon = t + CFG.dragon.dura; listo.dragon = fx.dragon + CFG.dragon.cd;
+    drag = { x:el.x, y:el.y-30, golpe:t };
+  }
+}
+function usar(n, obj){
+  if (!libre) return;
+  if (n === "arco" && activo("arco")){ if (T() < sigFlecha) return; }
+  else if (T() < (listo[n] || 0)) return;
+  if (n === "escudo" && !juntos()){ aviso("Acércate a él para el escudo"); return; }
+  lanzar(n, obj);
+  if (conn && conn.open) conn.send({ ev:"hab", n:n, obj:obj || null });
+}
+
+// La conexión ahora también envía habilidades
+configurar = function(){
+  conn.on("open", alAbrir);
+  conn.on("data", d => {
+    if (d.ev === "start"){ startCine(); return; }
+    if (d.ev === "hab"){ lanzar(d.n, d.obj); return; }
+    if (libre){ otro.x = d.x; otro.y = d.y; }
+  });
+  conn.on("close", () => estado.textContent = "Se desconectó tu pareja");
+  if (conn.open) alAbrir();
+};
+
+// ---- Botones ----
+const barraBtn = document.createElement("div");
+barraBtn.style.cssText = "position:fixed;left:0;right:0;bottom:12px;display:none;flex-wrap:wrap;justify-content:center;gap:8px;user-select:none";
+document.body.appendChild(barraBtn);
+const NOMBRES = { escudo:"Escudo", latido:"Latido", jaula:"Jaula", arco:"Arco", dragon:"Dragón", dano:"Probar daño", cambiar:"Cambiar" };
+function armarBotones(){
+  const lista = yo.tipo === "ella" ? ["escudo","latido"] : ["jaula","arco","dragon"];
+  lista.push("dano");
+  if (!conn) lista.push("cambiar");
+  barraBtn.innerHTML = "";
+  lista.forEach(n => {
+    const b = document.createElement("button");
+    b.dataset.n = n;
+    b.style.cssText = "font-size:15px;padding:12px;min-width:80px;touch-action:none";
+    b.onpointerdown = e => {
+      e.preventDefault();
+      if (n === "cambiar"){
+        [yo, otro] = [otro, yo];
+        destino = null; apuntando = false;
+      } else if (n === "jaula"){
+        if (T() >= (listo.jaula || 0)){ apuntando = !apuntando; if (apuntando) aviso("Toca a quién lanzar la jaula"); }
+      } else usar(n);
+    };
+    barraBtn.appendChild(b);
+  });
+}
+
+// ---- Apuntar la jaula ----
+function mira(e){
+  if (e.target !== c) return;
+  const empieza = e.type === "touchstart" || e.type === "mousedown";
+  if (!(apuntando && empieza) && !tocandoMira) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.type === "touchend"){ tocandoMira = false; return; }
+  if (!apuntando || !empieza) return;
+  const p = e.changedTouches ? e.changedTouches[0] : e;
+  const x = (p.clientX-ox)/s, y = (p.clientY-oy)/s;
+  let mejor = null, dist = 40;
+  for (const k in OBJ){
+    const d = Math.hypot(OBJ[k].x-x, OBJ[k].y-y);
+    if (d < dist){ dist = d; mejor = k; }
+  }
+  apuntando = false;
+  tocandoMira = e.type === "touchstart";
+  if (mejor) usar("jaula", mejor); else aviso("Jaula cancelada");
+}
+["touchstart","touchmove","touchend","mousedown"].forEach(ev =>
+  addEventListener(ev, mira, { capture:true, passive:false }));
+
+// ---- Dibujo y lógica ----
+function golpear(dano){
+  muneco.vida -= dano;
+  if (muneco.vida <= 0) muneco.vida = muneco.max;
+}
+function circulo(x, y, r, color){
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
+}
+function barraVida(p, max){
+  ctx.fillStyle = "#000"; ctx.fillRect(p.x-16, p.y-32, 32, 5);
+  ctx.fillStyle = "#6ee787"; ctx.fillRect(p.x-15, p.y-31, 30*p.vida/max, 3);
+}
+function mover(a, b, v){
+  const dx = b.x-a.x, dy = b.y-a.y, d = Math.hypot(dx, dy);
+  if (d > v){ a.x += dx/d*v; a.y += dy/d*v; } else { a.x = b.x; a.y = b.y; }
+  return d;
+}
+function bucle2(){
+  const t = T(), dt = Math.min(t-antes, 0.1); antes = t;
+  requestAnimationFrame(bucle2);
+  if (!libre) return;
+
+  if (rolBarra !== yo.tipo){ rolBarra = yo.tipo; armarBotones(); }
+  barraBtn.style.display = "flex";
+  barraBtn.querySelectorAll("button").forEach(b => {
+    const n = b.dataset.n, falta = (listo[n] || 0) - t;
+    const usando = n === "arco" && activo("arco");
+    b.textContent = usando ? "¡Disparar!" : NOMBRES[n] + (falta > 0 ? " " + Math.ceil(falta) : "");
+    b.style.opacity = falta > 0 && !usando ? 0.45 : 1;
+    b.style.outline = n === "jaula" && apuntando ? "3px solid #ffd25a" : "none";
+  });
+
+  if (arcoAbierto && !activo("arco")){
+    arcoAbierto = false;
+    listo.arco = t + (juntos() ? CFG.arco.cdCerca : CFG.arco.cdLejos);
+  }
+  if (activo("escudo")) [ella, el].forEach(p =>
+    p.vida = Math.min(CFG.vida, p.vida + CFG.vida*CFG.escudo.cura/CFG.escudo.dura*dt));
+  if (!(activo("jaula") && jaula.obj === muneco)) fase += dt;
+  muneco.x = 180 + 60*Math.sin(fase);
+
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+
+  if (activo("latido")){
+    circulo(el.x, el.y+16, 24, "rgba(255,90,140,.4)");
+    circulo(el.x, el.y+16, 12 + 4*Math.sin(t*12), "rgba(255,160,190,.5)");
+  }
+  circulo(muneco.x, muneco.y, 12, "#8d8496");
+  circulo(muneco.x-4, muneco.y-2, 2, "#000");
+  circulo(muneco.x+4, muneco.y-2, 2, "#000");
+  barraVida(muneco, muneco.max);
+  barraVida(ella, CFG.vida);
+  barraVida(el, CFG.vida);
+
+  if (activo("escudo")) [ella, el].forEach(p => circulo(p.x, p.y, 22, "rgba(120,230,255,.3)"));
+  if (activo("jaula")){
+    const o = jaula.obj;
+    ctx.strokeStyle = "#0b0712"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = -18; i <= 18; i += 9){ ctx.moveTo(o.x+i, o.y-22); ctx.lineTo(o.x+i, o.y+22); }
+    ctx.stroke();
+    ctx.strokeRect(o.x-20, o.y-22, 40, 44);
+  }
+
+  flechas = flechas.filter(f => {
+    const d = mover(f, muneco, 260*dt);
+    circulo(f.x, f.y, 4, "#111");
+    if (d < 10){ golpear(CFG.arco.dano); return false; }
+    return true;
+  });
+
+  if (activo("dragon")){
+    const d = mover(drag, muneco, 120*dt);
+    for (let i = 4; i >= 0; i--)
+      circulo(drag.x - i*7, drag.y + Math.sin(t*10+i)*4, 8-i, "#171025");
+    circulo(drag.x+3, drag.y-2 + Math.sin(t*10)*4, 2, "#b9a6ff");
+    if (d < 30 && t >= drag.golpe){ golpear(CFG.dragon.dano); drag.golpe = t + CFG.dragon.cada; }
+  }
+  ctx.restore();
+}
+bucle2();
 </script>
 </body>
 </html>
