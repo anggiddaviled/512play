@@ -461,6 +461,131 @@ function bucle2(){
   ctx.restore();
 }
 bucle2();
+  // ===== HITO 3: interior y primer cliente =====
+ella.zona = el.zona = "fuera";
+let cliente = null;
+// PROPUESTA: recorrido del cliente (entra y espera junto a la barra)
+const CAMINO = [[180,55],[110,170],[110,300],[180,390]];
+
+function cambiarZona(p, z){
+  p.zona = z; p.x = 180; p.y = z === "dentro" ? 120 : 355;
+}
+function nuevoCliente(){ if (!cliente) cliente = { t0:T(), servido:0 }; }
+function enviar(m){ if (conn && conn.open) conn.send(m); }
+
+// La conexión ahora también envía puertas y pedidos
+configurar = function(){
+  conn.on("open", alAbrir);
+  conn.on("data", d => {
+    if (d.ev === "start"){ startCine(); return; }
+    if (d.ev === "hab"){ lanzar(d.n, d.obj); return; }
+    if (d.ev === "zona"){ cambiarZona(otro, d.z); return; }
+    if (d.ev === "cliente"){ nuevoCliente(); return; }
+    if (d.ev === "servir"){ if (cliente) cliente.servido = T(); return; }
+    if (libre){ otro.x = d.x; otro.y = d.y; }
+  });
+  conn.on("close", () => estado.textContent = "Se desconectó tu pareja");
+  if (conn.open) alAbrir();
+};
+
+// ---- Por dónde se puede caminar adentro ----
+const pasableFuera = pasable;
+pasable = function(x, y){
+  if (yo.zona !== "dentro") return pasableFuera(x, y);
+  if (x < 24 || x > 336 || y < 62 || y > 395) return false;
+  if (x > 248 && y > 168) return false;               // vitrina
+  if (x < 86 && y < 152) return false;                // congelador
+  if (x < 76 && y > 348) return false;                // nevera
+  if (Math.hypot(x-180, y-270) < 40) return false;    // mesa
+  return true;
+};
+
+// Afuera no se dibuja a quien está adentro
+const personaBase = persona;
+persona = function(p, t){ if (p.zona === yo.zona) personaBase(p, t); };
+const barraBase = barraVida;
+barraVida = function(p, max){ if (p === muneco || p.zona === yo.zona) barraBase(p, max); };
+
+// ---- Cliente ----
+function posCliente(){
+  let resto = (T()-cliente.t0)*90;
+  for (let i = 1; i < CAMINO.length; i++){
+    const a = CAMINO[i-1], b = CAMINO[i];
+    const d = Math.hypot(b[0]-a[0], b[1]-a[1]);
+    if (resto < d) return { x:a[0]+(b[0]-a[0])*resto/d, y:a[1]+(b[1]-a[1])*resto/d, llego:false };
+    resto -= d;
+  }
+  return { x:180, y:390, llego:true };
+}
+function tocarBurbuja(e){
+  if (e.target !== c || !libre || yo.zona !== "dentro" || !cliente || cliente.servido) return;
+  const p = e.changedTouches ? e.changedTouches[0] : e;
+  const k = posCliente();
+  const x = (p.clientX-ox)/s, y = (p.clientY-oy)/s;
+  if (!k.llego || Math.hypot(x-k.x, y-(k.y-38)) > 28) return;
+  e.preventDefault(); e.stopPropagation();
+  cliente.servido = T();
+  enviar({ ev:"servir" });
+}
+["touchstart","mousedown"].forEach(ev =>
+  addEventListener(ev, tocarBurbuja, { capture:true, passive:false }));
+
+// ---- Dibujo del interior ----
+function mueble(x, y, w, h, color, nombre){
+  ctx.fillStyle = color; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "#3a2440"; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(nombre, x+w/2, y+h/2+3);
+}
+function interior(){
+  ctx.fillStyle = "#1a0f2e"; ctx.fillRect(0, 0, 360, 640);
+  ctx.fillStyle = "#f4e3d3"; ctx.fillRect(10, 45, 340, 515);
+  ctx.fillStyle = "#2b2b2b"; ctx.fillRect(150, 40, 28, 14); ctx.fillRect(182, 40, 28, 14);
+  mueble(14, 62, 62, 80, "#cfe8f5", "Congelador");
+  mueble(14, 358, 52, 56, "#bfe8c9", "Nevera");
+  mueble(262, 180, 40, 270, "#f9c6d8", "Vitrina");
+  mueble(90, 410, 172, 40, "#a0714a", "Barra");
+  mueble(302, 180, 46, 270, "#6d5a63", "");
+  mueble(12, 450, 336, 108, "#6d5a63", "No explorable");
+  circulo(180, 270, 28, "#a0714a");
+}
+function bucle3(){
+  requestAnimationFrame(bucle3);
+  if (!libre) return;
+
+  // Puertas
+  if (yo.x > 150 && yo.x < 210){
+    let z = null;
+    if (yo.zona === "fuera" && yo.y >= 370) z = "dentro";
+    if (yo.zona === "dentro" && yo.y <= 68) z = "fuera";
+    if (z){
+      cambiarZona(yo, z); destino = null; apuntando = false;
+      enviar({ ev:"zona", z:z });
+      if (z === "dentro" && !cliente){ nuevoCliente(); enviar({ ev:"cliente" }); }
+    }
+  }
+  // Temporal: el cliente atendido se va a los 4 s
+  if (cliente && cliente.servido && T()-cliente.servido > 4) cliente = null;
+  if (yo.zona !== "dentro") return;
+
+  barraBtn.style.display = "none";
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  interior();
+  [ella, el].sort((a, b) => a.y-b.y).forEach(p => {
+    persona(p, T()); barraVida(p, CFG.vida);
+  });
+  if (cliente){
+    const k = posCliente();
+    circulo(k.x, k.y+8, 11, "#4f7cac");
+    circulo(k.x, k.y-7, 8, "#d9a066");
+    if (k.llego){
+      circulo(k.x, k.y-38, 17, "#fff");
+      ctx.font = "18px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#000";
+      ctx.fillText(cliente.servido ? "💗" : "🍦", k.x, k.y-32);
+    }
+  }
+  ctx.restore();
+}
+bucle3();
 </script>
 </body>
 </html>
