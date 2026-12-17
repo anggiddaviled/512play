@@ -743,6 +743,202 @@ function bucle4(){
   ctx.restore();
 }
 bucle4();
+  // ===== HITO 5: oleadas =====
+const OL = {                  // valores ajustables
+  grupos:[2,3,3], paciencia:12, respiro:4,
+  vida:260, vidaFurioso:360, danoFurioso:1.5
+};
+const ola = { f:"no", n:0, t:0 };   // no, juego, respiro, ganado
+let cl = [], antes5 = T(), envio5 = 0, sigId = 0;
+
+const enOlas = () => ola.f !== "no";
+const monstruos = () => Object.keys(OBJ).filter(k => k[0] === "z").map(k => OBJ[k]);
+function cercano(){
+  return monstruos().filter(m => !m.borra).sort((a, b) =>
+    Math.hypot(a.x-el.x, a.y-el.y) - Math.hypot(b.x-el.x, b.y-el.y))[0];
+}
+// Arco y dragón atacan al monstruo más cercano a él
+Object.defineProperty(muneco, "x", { set:() => {}, get:() => {
+  if (!enOlas()) return hayEnemigo() ? ex : -999;
+  const m = cercano(); return m && !apuntando ? m.x : -999;
+}});
+["y","vida","max"].forEach(k => {
+  let base = muneco[k];
+  Object.defineProperty(muneco, k, {
+    get:() => { const m = enOlas() && cercano(); return m ? m[k] : base; },
+    set:v => { if (!enOlas()) base = v; }
+  });
+});
+const golpearBase = golpear;
+golpear = function(d){
+  if (!enOlas()) return golpearBase(d);
+  const m = cercano(); if (m) m.vida = Math.max(0, m.vida - d);
+};
+const nuevoBase5 = nuevoCliente;
+nuevoCliente = function(){ if (est === "no" && !enOlas()) nuevoBase5(); };
+
+function llenarOla(n){
+  ola.n = n; ola.f = "juego"; ola.t = T();
+  ella.vida = el.vida = CFG.vida; charcos = [];
+  cl = [];
+  for (let i = 0; i < OL.grupos[n]; i++)
+    cl.push({ id:sigId++, t0:T()+i*1.5, x:100+i*55, furioso:false });
+}
+function posCl(q){
+  const R = [[180,55],[110,170],[q.x,388]];
+  let r = Math.max(0, T()-q.t0)*90;
+  for (let i = 1; i < 3; i++){
+    const a = R[i-1], b = R[i], d = Math.hypot(b[0]-a[0], b[1]-a[1]);
+    if (r < d) return { x:a[0]+(b[0]-a[0])*r/d, y:a[1]+(b[1]-a[1])*r/d, llego:false, espera:0 };
+    r -= d;
+  }
+  return { x:q.x, y:388, llego:true, espera:r/90 };
+}
+function servirOla(id){
+  const q = cl.find(c => c.id === id);
+  if (!q) return;
+  if (!esJefe()){ enviar({ ev:"servirOla", id:id }); return; }
+  cl = cl.filter(c => c !== q);
+  const v = q.furioso ? OL.vidaFurioso : OL.vida;
+  OBJ["z"+id] = { x:180, y:385, vida:v, max:v, zona:"fuera", furioso:q.furioso,
+    e:"salta", t:T(), dir:{x:0,y:1}, pego:[], charco:0, borra:0 };
+}
+addEventListener("pointerdown", e => {
+  if (e.target !== c || yo.zona !== "dentro" || !enOlas()) return;
+  const x = (e.clientX-ox)/s, y = (e.clientY-oy)/s;
+  const q = cl.find(q => { const p = posCl(q); return p.llego && Math.hypot(x-p.x, y-(p.y-32)) < 25; });
+  if (q) servirOla(q.id);
+}, true);
+
+// ---- Conexión (añade las oleadas a lo anterior) ----
+function aplicar(d){
+  Object.assign(ola, d.o); ola.t = T() - d.edad;
+  cl = d.cl.map(q => ({ ...q, t0:T()-q.t0 }));
+  Object.keys(OBJ).filter(k => k[0] === "z" && !d.m[k]).forEach(k => delete OBJ[k]);
+  for (const k in d.m){
+    OBJ[k] = Object.assign(OBJ[k] || {}, d.m[k]);
+    OBJ[k].t = T() - d.m[k].t;
+  }
+  charcos = d.ch; ella.vida = d.va; el.vida = d.vb;
+}
+const configurarBase = configurar;
+configurar = function(){
+  const orig = conn.on.bind(conn);
+  conn.on = (ev, f) => orig(ev, ev !== "data" ? f : d => {
+    if (d.ev === "ola") aplicar(d);
+    else if (d.ev === "servirOla") servirOla(d.id);
+    else f(d);
+  });
+  configurarBase();
+};
+
+// ---- Cerebro de las oleadas (anfitrión) ----
+function pensarOlas(t, dt){
+  if (!enOlas()){
+    if (est === "fin" && (ella.zona === "dentro" || (conn && el.zona === "dentro"))) llenarOla(0);
+    return;
+  }
+  cl.forEach(q => { if (posCl(q).espera > OL.paciencia) q.furioso = true; });
+  const afuera = [ella, el].filter(p => p.zona === "fuera" && (conn || p === yo));
+  for (const k in OBJ){
+    if (k[0] !== "z") continue;
+    const m = OBJ[k], dur = t - m.t, cambia = e => { m.e = e; m.t = t; };
+    if (m.borra){ if (t - m.borra > 1) delete OBJ[k]; continue; }
+    if (m.vida <= 0){ m.borra = t; continue; }
+    if (activo("jaula") && jaula.obj === m){ m.t += dt; continue; }
+    if (m.e === "salta"){
+      m.y = 385 - 85*Math.min(1, dur/1.5);
+      if (dur > 1.5) cambia("persigue");
+      continue;
+    }
+    if (!afuera.length) continue;
+    const p = afuera.slice().sort((a, b) => Math.hypot(a.x-m.x, a.y-m.y) - Math.hypot(b.x-m.x, b.y-m.y))[0];
+    const dx = p.x-m.x, dy = p.y-m.y, d = Math.hypot(dx, dy) || 1;
+    if (m.e === "persigue"){
+      if (d > 25){ m.x += dx/d*EN.vel*dt; m.y += dy/d*EN.vel*dt; }
+      if (dur > EN.persigue + (k.slice(1)%3)*0.6){ m.dir = { x:dx/d, y:dy/d }; cambia("aviso"); }
+    } else if (m.e === "aviso"){
+      if (dur > EN.aviso){ m.pego = []; cambia("embiste"); }
+    } else {
+      m.x = Math.max(20, Math.min(340, m.x + m.dir.x*EN.velEmbiste*dt));
+      m.y = Math.max(250, Math.min(378, m.y + m.dir.y*EN.velEmbiste*dt));
+      afuera.forEach(a => {
+        const n = a === ella ? "ella" : "el";
+        if (!m.pego.includes(n) && Math.hypot(a.x-m.x, a.y-m.y) < 22){
+          herir(a, EN.golpe*(m.furioso ? OL.danoFurioso : 1)); m.pego.push(n);
+        }
+      });
+      if (t - m.charco > 0.12){ charcos.push({ x:m.x, y:m.y+12, fin:t+EN.duraCharco }); m.charco = t; }
+      if (dur > EN.embiste) cambia("persigue");
+    }
+  }
+  charcos = charcos.filter(q => q.fin > t);
+  afuera.forEach(p => {
+    if (charcos.some(q => Math.hypot(p.x-q.x, p.y+8-q.y) < 14)) herir(p, EN.charco*dt);
+  });
+  if (ola.f === "juego" && !cl.length && !monstruos().length){
+    ola.f = ola.n === OL.grupos.length-1 ? "ganado" : "respiro"; ola.t = t;
+  }
+  if (ola.f === "respiro" && t - ola.t > OL.respiro) llenarOla(ola.n+1);
+}
+
+// ---- Botón temporal para probar sin repetir el tutorial ----
+const atajo = document.createElement("button");
+atajo.textContent = "Ir a oleadas";
+atajo.style.cssText = "position:fixed;top:36px;left:10px;font-size:13px;padding:6px 10px;display:none";
+atajo.onclick = () => fase4("fin");
+document.body.appendChild(atajo);
+
+function bucle5(){
+  requestAnimationFrame(bucle5);
+  const t = T(), dt = Math.min(t-antes5, 0.1); antes5 = t;
+  if (!libre) return;
+  atajo.style.display = est === "no" && esJefe() ? "block" : "none";
+  if (esJefe()){
+    pensarOlas(t, dt);
+    if (enOlas() && t - envio5 > 0.1){
+      envio5 = t;
+      const m = {};
+      for (const k in OBJ) if (k[0] === "z") m[k] = { ...OBJ[k], t:t-OBJ[k].t };
+      enviar({ ev:"ola", o:ola, edad:t-ola.t, cl:cl.map(q => ({ ...q, t0:t-q.t0 })),
+        m:m, ch:charcos, va:ella.vida, vb:el.vida });
+    }
+  }
+  if (!enOlas()) return;
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  ctx.textAlign = "center";
+  if (yo.zona === "fuera"){
+    charcos.forEach(q => circulo(q.x, q.y, 10, "rgba(15,5,25,.6)"));
+    monstruos().forEach(m => {
+      if (m.e === "aviso"){
+        ctx.strokeStyle = "#ff4d5e"; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x+m.dir.x*100, m.y+m.dir.y*100); ctx.stroke();
+      }
+      if (m.furioso) circulo(m.x, m.y, 24, "rgba(255,60,60,.35)");
+      desdibujado(m.x, m.y, m.borra ? Math.max(0, 1-(t-m.borra)) : 1);
+      barraVida(m, m.max);
+    });
+  } else {
+    cl.forEach(q => {
+      if (t < q.t0) return;
+      const p = posCl(q);
+      circulo(p.x, p.y+8, 11, "#4f7cac"); circulo(p.x, p.y-7, 8, "#d9a066");
+      if (p.llego){
+        circulo(p.x, p.y-32, 16, q.furioso ? "#ff8a8a" : "#fff");
+        ctx.font = "17px sans-serif"; ctx.fillStyle = "#000";
+        ctx.fillText(q.furioso ? "😠" : "🍦", p.x, p.y-26);
+      }
+    });
+  }
+  ctx.fillStyle = "#c9a6ff"; ctx.font = "bold 15px sans-serif";
+  const texto = ola.f === "ganado" ? "¡Ganaron! Carrito desbloqueado"
+    : ola.f === "respiro" ? "Respiro..."
+    : "Oleada " + (ola.n+1) + " de " + OL.grupos.length +
+      (yo.zona === "fuera" && cl.length ? " · pedidos adentro: " + cl.length : "");
+  ctx.fillText(texto, 180, 25);
+  ctx.restore();
+}
+bucle5();2
 </script>
 </body>
 </html>
