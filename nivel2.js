@@ -400,3 +400,125 @@ function bucle10(){
   ctx.restore();
 }
 bucle10();
+// ===== NIVEL 2 · Bloque 3: mirador y constelación 512 =====
+V.avisoGate = Infinity;     // el aviso provisional de la reja ya no hace falta
+
+// 16 estrellas que dibujan 5, 1 y 2 (cada número es un trazo aparte)
+const DIG = [
+  { x0:40,  pts:[[1,0],[0,0],[0,1],[1,1],[1,2],[0,2]] },
+  { x0:150, pts:[[0.1,0.45],[0.5,0],[0.5,1],[0.5,2]] },
+  { x0:235, pts:[[0,0],[1,0],[1,1],[0,1],[0,2],[1,2]] }
+];
+const ESTR = [];
+DIG.forEach((d, di) => d.pts.forEach(p => ESTR.push({ x:d.x0+p[0]*70, y:95+p[1]*70, di:di })));
+const M = { i:0, fallo:0, hecho:false, guardado:false, aviso:false, tFin:0 };
+let cieloTocado = false;
+
+const pasableB3 = pasable;
+pasable = function(x, y){
+  if (yo.zona !== "mirador") return pasableB3(x, y);
+  return x >= 20 && x <= 340 && y >= 400 && y <= 610;
+};
+
+// ---- Tarjeta con el mensaje ----
+const tarjeta = document.createElement("div");
+tarjeta.style.cssText = "position:fixed;left:24px;right:24px;top:22%;padding:18px;border-radius:14px;background:#0a0f24ee;border:2px solid #ffd25a;font-size:20px;line-height:1.5;text-align:center;font-style:italic;display:none;z-index:20";
+document.body.appendChild(tarjeta);
+
+function terminar(){
+  if (M.hecho) return;
+  M.hecho = true; M.tFin = T();
+  if (!M.guardado){
+    M.guardado = true;
+    recuerdos.push("Constelación 512: «Mientras haya estrellas, siempre te pediré como deseo. Te amo»");
+    btnRec.textContent = "📝 " + recuerdos.length; btnRec.style.display = "block";
+  }
+  tarjeta.textContent = "«Mientras haya estrellas, siempre te pediré como deseo. Te amo»";
+  tarjeta.style.display = "block";
+  setTimeout(() => tarjeta.style.display = "none", 9000);
+}
+function avanzar(n){ M.i = n; if (n >= ESTR.length) terminar(); }
+
+// ---- Tocar estrellas (el cielo; el cemento sigue siendo para caminar) ----
+function tocarEstrella(e){
+  if (e.target !== c || yo.zona !== "mirador") return;
+  const p = e.changedTouches ? e.changedTouches[0] : e;
+  const x = (p.clientX-ox)/s, y = (p.clientY-oy)/s;
+  if (y > 375 || M.hecho) return;
+  e.preventDefault(); e.stopPropagation();
+  cieloTocado = e.type === "touchstart";
+  let k = -1, dm = 26;
+  ESTR.forEach((q, i) => { const d = Math.hypot(q.x-x, q.y-y); if (d < dm){ dm = d; k = i; } });
+  if (k < 0 || k < M.i) return;
+  if (k !== M.i){ M.fallo = T(); return; }              // equivocada: la línea parpadea, sin castigo
+  const duenio = k % 2 ? "el" : "ella";
+  if (conn && yo.tipo !== duenio){ aviso(duenio === "el" ? "Esa estrella la toca él 💜" : "Esa estrella la toca ella 🌸"); return; }
+  avanzar(k+1); enviar({ ev:"n2", k:"star", i:M.i });
+}
+["touchstart", "mousedown"].forEach(ev => addEventListener(ev, tocarEstrella, { capture:true, passive:false }));
+addEventListener("touchmove", e => { if (cieloTocado && e.target === c) e.stopPropagation(); }, true);
+addEventListener("touchend", () => cieloTocado = false, true);
+
+// Conexión: estrellas
+const configurarB3 = configurar;
+configurar = function(){
+  const orig = conn.on.bind(conn);
+  conn.on = (ev, f) => orig(ev, ev !== "data" ? f : d => {
+    if (d.ev === "n2" && d.k === "star"){ if (d.i > M.i) avanzar(d.i); return; }
+    f(d);
+  });
+  configurarB3();
+};
+
+// ---- Dibujo ----
+function dibujarMirador(t){
+  rect(0, 0, 360, 380, "#070b22");
+  for (let i = 0; i < 60; i++) circulo((i*97)%360, (i*53)%300, 0.9, "rgba(255,255,255," + (0.3+0.2*Math.sin(t*2+i)) + ")");
+  ctx.fillStyle = "#0d1420"; ctx.beginPath();
+  [[0,330],[60,300],[120,340],[200,290],[280,330],[360,300],[360,380],[0,380]].forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+  ctx.fill();
+  for (let i = 0; i < 14; i++) circulo(10+(i*61)%340, 355+(i*29)%22, 1.6, "#ffd25a");
+  rect(0, 380, 360, 260, "#8d8d94"); rect(0, 380, 360, 12, "#6e6e76");
+  for (let i = 0; i < 10; i++) rect(10+i*38, 380, 6, 20, "#555");
+
+  // constelación
+  const parpadeo = t < M.fallo+0.8 && Math.floor(t*10) % 2;
+  ctx.strokeStyle = "rgba(255,240,180," + (parpadeo ? 0.15 : (M.hecho ? 1 : 0.7)) + ")"; ctx.lineWidth = M.hecho ? 3 : 2;
+  for (let i = 1; i < M.i; i++){
+    if (ESTR[i].di !== ESTR[i-1].di) continue;
+    ctx.beginPath(); ctx.moveTo(ESTR[i-1].x, ESTR[i-1].y); ctx.lineTo(ESTR[i].x, ESTR[i].y); ctx.stroke();
+  }
+  ESTR.forEach((q, i) => {
+    const col = i % 2 ? "#b9a6ff" : "#ff8fa8";
+    if (i < M.i) { circulo(q.x, q.y, 9, col + "55"); circulo(q.x, q.y, 4.5, "#fff3b0"); }
+    else if (i === M.i && !M.hecho){ circulo(q.x, q.y, 14+4*Math.sin(t*6), col + "66"); circulo(q.x, q.y, 5, col); }
+    else circulo(q.x, q.y, 2.5, "rgba(255,255,255,.55)");
+  });
+}
+
+// ---- Atajo temporal para probar ----
+const atajo4 = document.createElement("button");
+atajo4.textContent = "Ir al mirador";
+atajo4.style.cssText = "position:fixed;top:144px;left:10px;font-size:13px;padding:6px 10px;display:none";
+atajo4.onclick = () => { if (esJefe()){ fase4("fin"); ola.f = "ganado"; } ir("mirador", 180, 560); };
+document.body.appendChild(atajo4);
+
+function bucle11(){
+  requestAnimationFrame(bucle11);
+  const t = T();
+  if (!libre) return;
+  atajo4.style.display = yo.zona === "fuera" ? "block" : "none";
+  // Reja de los Volkswagen -> mirador
+  if (yo.zona === "vw" && V.resuelto && yo.x >= 334 && yo.y >= 100 && yo.y <= 170) return ir("mirador", 180, 560);
+  if (yo.zona !== "mirador") return;
+  if (yo.y >= 606) return ir("vw", 330, 200);
+  if (!M.aviso && !M.hecho){ M.aviso = true; aviso("Toca la estrella que late ✨"); }
+
+  barraBtn.style.display = "none"; panelM.style.display = "none";
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  rect(0, 0, 360, 640, "#000");
+  dibujarMirador(t);
+  [ella, el].sort((a, b) => a.y-b.y).forEach(p => persona(p, t));
+  ctx.restore();
+}
+bucle11();
