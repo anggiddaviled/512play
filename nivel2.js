@@ -522,3 +522,139 @@ function bucle11(){
   ctx.restore();
 }
 bucle11();
+// ===== NIVEL 2 · Bloque 4: calle rural (sigilo) =====
+const CALLE_H = 2400;                       // largo de la calle (valor ajustable)
+const LUCES = [];
+for (let i = 0; i < 12; i++){
+  const y = 2250 - i*180, tipo = ["fija", "inter", "rep"][i%3];
+  LUCES.push({ y:y, tipo:tipo, ph:i*1.7,
+    x: tipo === "fija" ? (i%2 ? 150 : 210) : 180,
+    r: tipo === "fija" ? 60 : tipo === "inter" ? 82 : 72,
+    p: tipo === "inter" ? 6+(i%4) : 8+(i%3)*2 });
+}
+const ROCAS = [[130,2050],[225,1900],[150,1650],[215,1480],[125,1330],[230,1120],[165,980],[210,830],[135,640],[225,480],[170,320]];
+const PUNTOS = [{ x:180, y:2350 }, { x:180, y:1800 }, { x:180, y:1260 }, { x:180, y:720 }];   // últimos puntos seguros
+const L = { t0:T(), ini:false, sig:0, aviso:0, D:0, cp:0, sepAviso:0 };
+let antes12 = T(), camY = 0;
+
+const pasableB4 = pasable;
+pasable = function(x, y){
+  if (yo.zona !== "calle") return pasableB4(x, y);
+  if (x < 100 || x > 260 || y < 62 || y > 2385) return false;
+  return !ROCAS.some(r => Math.hypot(x-r[0], y-r[1]) < 14);
+};
+
+// Estado de una luz: encendida, destello previo y segundos que faltan
+function luz(l, t){
+  const tt = t - L.t0 + l.ph;
+  if (l.tipo === "fija") return { on:true, falta:0 };
+  const m = tt % l.p;
+  if (l.tipo === "inter") return { on: m < l.p*0.5, falta: m < l.p*0.5 ? 0 : l.p-m };
+  return { on: m >= l.p-2, flicker: m >= l.p-2.8 && m < l.p-2, falta: m >= l.p-2 ? 0 : l.p-2-m };
+}
+const expuesto = (p, t) => LUCES.some(l => luz(l, t).on && Math.hypot(p.x-l.x, p.y-l.y) < l.r);
+
+function volverAlPunto(){
+  const q = PUNTOS[L.cp];
+  yo.x = q.x + (yo.tipo === "ella" ? -14 : 14); yo.y = q.y; destino = null; L.D = 0;
+  aviso("Los vieron... vuelven al último punto seguro");
+}
+
+// Conexión: luces y caídas
+const configurarB4 = configurar;
+configurar = function(){
+  const orig = conn.on.bind(conn);
+  conn.on = (ev, f) => orig(ev, ev !== "data" ? f : d => {
+    if (d.ev === "n2" && d.k === "luces"){ L.t0 = T() - d.el; L.D = d.d; return; }
+    if (d.ev === "n2" && d.k === "caida"){ if (yo.zona === "calle") volverAlPunto(); return; }
+    f(d);
+  });
+  configurarB4();
+};
+
+// ---- Dibujo ----
+function dibujarCalle(t, previa){
+  rect(0, 0, 360, CALLE_H, "#07090f");
+  rect(100, 0, 160, CALLE_H, "#2a2a30");
+  for (let y = 30; y < CALLE_H; y += 60) rect(178, y, 4, 24, "rgba(255,255,255,.18)");
+  for (let y = 40; y < CALLE_H; y += 260){
+    rect(4, y, 84, 210, "#2b2430"); rect(272, y, 84, 210, "#2b2430");
+    rect(30, y+40, 24, 30, "#3a3340"); rect(306, y+120, 24, 30, "#3a3340");
+  }
+  PUNTOS.slice(1).forEach(q => rect(104, q.y-6, 152, 12, "rgba(90,120,200,.18)"));   // sombra segura
+  ROCAS.forEach(r => { circulo(r[0], r[1], 12, "#55555e"); circulo(r[0]-3, r[1]-3, 5, "#6a6a74"); });
+  LUCES.forEach(l => {
+    if (l.y < camY-150 || l.y > camY+800) return;
+    const st = luz(l, t);
+    if (st.on){
+      const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
+      g.addColorStop(0, "rgba(255,235,160,.55)"); g.addColorStop(1, "rgba(255,235,160,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(l.x, l.y, l.r, 0, 6.3); ctx.fill();
+      circulo(l.x, l.y, 5, "#fff3b0");
+    } else {
+      circulo(l.x, l.y, 4, "#3a3a44");
+      if (st.flicker && Math.floor(t*14) % 2) circulo(l.x, l.y, 7, "#fff3b0");
+      if (previa && l.tipo !== "fija" && st.falta < 3){       // solo ella ve cuánto falta
+        ctx.strokeStyle = "rgba(255,235,160,.5)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(l.x, l.y, l.r, 0, 6.3); ctx.stroke();
+        ctx.fillStyle = "#ffeaa0"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(Math.ceil(st.falta), l.x, l.y-8);
+      }
+    }
+  });
+}
+
+// ---- Atajo temporal para probar ----
+const atajo5 = document.createElement("button");
+atajo5.textContent = "Ir a la calle";
+atajo5.style.cssText = "position:fixed;top:180px;left:10px;font-size:13px;padding:6px 10px;display:none";
+atajo5.onclick = () => { if (esJefe()){ fase4("fin"); ola.f = "ganado"; } ir("calle", 180, 2350); };
+document.body.appendChild(atajo5);
+
+// Salida del cementerio hacia la calle: borde de arriba, al centro
+const dibujarVW12 = dibujarVW;
+dibujarVW = function(){
+  dibujarVW12();
+  ctx.fillStyle = "#bfe8c9"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("↑ calle", 180, 82);
+};
+
+function bucle12(){
+  requestAnimationFrame(bucle12);
+  const t = T(), dt = Math.min(t-antes12, 0.1); antes12 = t;
+  if (!libre) return;
+  atajo5.style.display = yo.zona === "fuera" ? "block" : "none";
+  if (yo.zona === "vw" && yo.y <= 66 && yo.x >= 130 && yo.x <= 230) return ir("calle", 180, 2350);
+  if (yo.zona !== "calle"){ L.ini = false; return; }
+  if (!L.ini){ L.ini = true; L.t0 = t; L.D = 0; L.cp = 0; }
+  if (yo.y >= 2385) return ir("vw", 180, 90);
+
+  // El destino de un toque viene en pantalla: súmale lo que se ha desplazado la cámara
+  if (destino && !destino.cam){ destino.y += camY; destino.cam = true; }
+  camY = Math.max(0, Math.min(CALLE_H-640, yo.y-360));
+
+  // Detección
+  const jugadores = [ella, el].filter(p => p.zona === "calle" && (conn || p === yo));
+  const vistos = jugadores.filter(p => expuesto(p, t)).length;
+  L.D += vistos ? vistos*0.45*dt : -0.35*dt;
+  if (conn && jugadores.length === 2 && Math.hypot(ella.x-el.x, ella.y-el.y) > 320){
+    L.D += 0.08*dt;
+    if (t > L.sepAviso){ aviso("¡No se separen!"); L.sepAviso = t + 6; }
+  }
+  L.D = Math.max(0, Math.min(1, L.D));
+  PUNTOS.forEach((q, i) => { if (i > L.cp && yo.y < q.y && (!conn || otro.y < q.y)) L.cp = i; });
+  if (L.D >= 1 && esJefe()){ volverAlPunto(); enviar({ ev:"n2", k:"caida" }); }
+  if (esJefe() && conn && conn.open && t > L.sig){ L.sig = t+1; enviar({ ev:"n2", k:"luces", el:t-L.t0, d:L.D }); }
+  if (yo.y <= 70 && t > L.aviso){ aviso("La alcantarilla se construye en el próximo bloque ✨"); L.aviso = t + 5; }
+
+  barraBtn.style.display = "none"; panelM.style.display = "none";
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s); ctx.translate(0, -camY);
+  dibujarCalle(t, yo.tipo === "ella" || !conn);
+  [ella, el].sort((a, b) => a.y-b.y).forEach(p => persona(p, t));
+  ctx.restore();
+  // Indicador de detección
+  ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(20, 18, c.width-40, 12);
+  ctx.fillStyle = L.D > 0.7 ? "#ff4d5e" : "#ffd25a"; ctx.fillRect(21, 19, (c.width-42)*L.D, 10);
+}
+bucle12();
