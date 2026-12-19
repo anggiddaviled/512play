@@ -794,3 +794,109 @@ function bucle12(){
   ctx.fillStyle = L.D > 0.7 ? "#ff4d5e" : "#ffd25a"; ctx.fillRect(21, 19, (c.width-42)*L.D, 10);
 }
 bucle12();
+// ===== PARCHE del bloque 4: calle más larga y caída más clara =====
+const CALLE2 = 6000;
+LUCES.length = 0; ROCAS.length = 0; PUNTOS.length = 0;
+for (let i = 0; i < 34; i++){
+  const tipo = ["fija", "inter", "rep"][i%3];
+  LUCES.push({ y:5850-i*165, tipo:tipo, ph:i*1.7, x: tipo === "fija" ? (i%2 ? 145 : 215) : 180,
+    r: tipo === "fija" ? 60 : tipo === "inter" ? 82 : 72,
+    p: tipo === "inter" ? 6+(i%4) : 8+(i%3)*2 });
+}
+for (let j = 0; j < 28; j++) ROCAS.push([125+(j*53)%110, 5700-j*200]);
+[5950, 4612, 3292, 1972, 652].forEach(y => PUNTOS.push({ x:180, y:y }));
+L.bloq = 0; L.caught = -9;
+
+const pasableB5 = pasable;
+pasable = function(x, y){
+  if (yo.zona !== "calle") return pasableB5(x, y);
+  if (x < 100 || x > 260 || y < 62 || y > CALLE2-15) return false;
+  return !ROCAS.some(r => Math.hypot(x-r[0], y-r[1]) < 14);
+};
+
+volverAlPunto = function(){
+  const q = PUNTOS[L.cp];
+  yo.x = q.x + (yo.tipo === "ella" ? -14 : 14); yo.y = q.y; destino = null; L.D = 0;
+  L.caught = T(); L.bloq = T() + 1.5;
+};
+
+dibujarCalle = function(t, previa){
+  rect(0, 0, 360, CALLE2, "#07090f");
+  rect(100, 0, 160, CALLE2, "#2a2a30");
+  const a = camY-80, b = camY+720;
+  for (let y = 30; y < CALLE2; y += 60) if (y > a && y < b) rect(178, y, 4, 24, "rgba(255,255,255,.18)");
+  for (let y = 40; y < CALLE2; y += 260){
+    if (y < a-210 || y > b) continue;
+    rect(4, y, 84, 210, "#2b2430"); rect(272, y, 84, 210, "#2b2430");
+    rect(30, y+40, 24, 30, "#3a3340"); rect(306, y+120, 24, 30, "#3a3340");
+  }
+  PUNTOS.forEach(q => { if (q.y > a && q.y < b) rect(104, q.y-8, 152, 16, "rgba(90,120,200,.3)"); });
+  ROCAS.forEach(r => {
+    if (r[1] < a || r[1] > b) return;
+    circulo(r[0], r[1], 12, "#55555e"); circulo(r[0]-3, r[1]-3, 5, "#6a6a74");
+  });
+  LUCES.forEach(l => {
+    if (l.y < a-80 || l.y > b+80) return;
+    const st = luz(l, t);
+    if (st.on){
+      const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
+      g.addColorStop(0, "rgba(255,235,160,.55)"); g.addColorStop(1, "rgba(255,235,160,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(l.x, l.y, l.r, 0, 6.3); ctx.fill();
+      circulo(l.x, l.y, 5, "#fff3b0");
+    } else {
+      circulo(l.x, l.y, 4, "#3a3a44");
+      if (st.flicker && Math.floor(t*14) % 2) circulo(l.x, l.y, 7, "#fff3b0");
+      if (previa && l.tipo !== "fija" && st.falta < 3){
+        ctx.strokeStyle = "rgba(255,235,160,.5)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(l.x, l.y, l.r, 0, 6.3); ctx.stroke();
+        ctx.fillStyle = "#ffeaa0"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(Math.ceil(st.falta), l.x, l.y-8);
+      }
+    }
+  });
+};
+
+atajo5.onclick = () => { if (esJefe()){ fase4("fin"); ola.f = "ganado"; } ir("calle", 180, 5950); };
+
+bucle12 = function(){
+  requestAnimationFrame(bucle12);
+  const t = T(), dt = Math.min(t-antes12, 0.1); antes12 = t;
+  if (!libre) return;
+  atajo5.style.display = yo.zona === "fuera" ? "block" : "none";
+  if (yo.zona === "vw" && yo.y <= 66 && yo.x >= 130 && yo.x <= 230) return ir("calle", 180, 5950);
+  if (yo.zona !== "calle"){ L.ini = false; return; }
+  if (!L.ini){ L.ini = true; L.t0 = t; L.D = 0; L.cp = 0; }
+  if (yo.y >= CALLE2-15) return ir("vw", 180, 90);
+
+  if (t < L.bloq) destino = null;
+  if (destino && !destino.cam){ destino.y += camY; destino.cam = true; }
+  camY = Math.max(0, Math.min(CALLE2-640, yo.y-360));
+
+  const jugadores = [ella, el].filter(p => p.zona === "calle" && (conn || p === yo));
+  const vistos = jugadores.filter(p => expuesto(p, t)).length;
+  L.D += vistos ? vistos*0.45*dt : -0.35*dt;
+  if (conn && jugadores.length === 2 && Math.hypot(ella.x-el.x, ella.y-el.y) > 320){
+    L.D += 0.08*dt;
+    if (t > L.sepAviso){ aviso("¡No se separen!"); L.sepAviso = t + 6; }
+  }
+  L.D = Math.max(0, Math.min(1, L.D));
+  PUNTOS.forEach((q, i) => { if (i > L.cp && yo.y < q.y && (!conn || otro.y < q.y)) L.cp = i; });
+  if (L.D >= 1 && esJefe()){ volverAlPunto(); enviar({ ev:"n2", k:"caida" }); }
+  if (esJefe() && conn && conn.open && t > L.sig){ L.sig = t+1; enviar({ ev:"n2", k:"luces", el:t-L.t0, d:L.D }); }
+  if (yo.y <= 70 && t > L.aviso){ aviso("La alcantarilla se construye en el próximo bloque ✨"); L.aviso = t + 5; }
+
+  barraBtn.style.display = "none"; panelM.style.display = "none";
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s); ctx.translate(0, -camY);
+  dibujarCalle(t, yo.tipo === "ella" || !conn);
+  [ella, el].sort((a, b) => a.y-b.y).forEach(p => persona(p, t));
+  ctx.restore();
+
+  ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(20, 18, c.width-40, 12);
+  ctx.fillStyle = L.D > 0.7 ? "#ff4d5e" : "#ffd25a"; ctx.fillRect(21, 19, (c.width-42)*L.D, 10);
+  if (t < L.caught + 1.5){
+    ctx.fillStyle = "rgba(255,40,60," + (0.5*(1-(t-L.caught)/1.5)) + ")"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 28px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("¡Los vieron!", c.width/2, c.height/2);
+  }
+};
