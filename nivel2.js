@@ -221,3 +221,182 @@ function bucle9(){
   ctx.restore();
 }
 bucle9();
+// ===== NIVEL 2 · Bloque 2: cementerio de Volkswagen =====
+const FORMAS = ["▲", "●", "■", "★"];
+const COCHES = [
+  { x:70,  y:300, color:"#2b6cb0", nombre:"azul izquierda", emoji:"🔵" },
+  { x:180, y:210, color:"#c0392b", nombre:"rojo",           emoji:"🔴" },
+  { x:290, y:300, color:"#2b6cb0", nombre:"azul derecha",   emoji:"🔵" }
+];
+const ADORNO = [[60,150],[300,150],[120,390],[240,390],[50,520],[310,520],[120,570],[240,570],[180,120]];
+const MEC = { x:180, y:470 };
+const V = { ok:false, formas:[], orden:[], rueda:[-1,-1,-1], resuelto:false,
+  envio:null, sigSpawn:0, actYo:0, actOtro:0, noPanel:0, avisoGate:0 };
+let idF = 100, panelAbierto = false, vidaAnt = 100;
+
+function generarPuzzle(){
+  const mezcla = a => a.slice().sort(() => Math.random()-0.5);
+  return { formas:mezcla([0,1,2,3]).slice(0,3), orden:mezcla([0,1,2]) };
+}
+const veTodo = () => !conn;                       // en modo prueba ves toda la información
+const veOrden = () => yo.tipo === "ella" || veTodo();
+const vePlacas = () => yo.tipo === "el" || veTodo();
+
+// ---- Mapa ----
+const pasableB2 = pasable;
+pasable = function(x, y){
+  if (yo.zona !== "vw") return pasableB2(x, y);
+  if (x < 12 || x > 348 || y < 62 || y > 610) return false;
+  const bloq = ADORNO.concat(COCHES.map(c => [c.x, c.y])).concat([[MEC.x, MEC.y]]);
+  return !bloq.some(([cx, cy]) => Math.abs(x-cx) < 28 && Math.abs(y-cy) < 17);
+};
+function escarabajo(x, y, color, clave){
+  ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, 22, 12, 0, 0, 6.3); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(x, y-2, 10, 6, 0, 0, 6.3); ctx.fill();
+  circulo(x-14, y+11, 4, "#111"); circulo(x+14, y+11, 4, "#111");
+}
+dibujarVW = function(){
+  const t = T();
+  rect(0, 0, 360, 640, "#0b0f14"); rect(20, 60, 320, 550, "#2a2620");
+  for (let i = 0; i < 14; i++) circulo(30+(i*53)%300, 80+(i*97)%500, 9, "rgba(40,80,45,.5)");
+  ADORNO.forEach(([x, y]) => escarabajo(x, y, "#3b6ea5"));
+  COCHES.forEach(c => {
+    circulo(c.x, c.y, 38, "rgba(255,235,150," + (0.1+0.05*Math.sin(t*3)) + ")");
+    escarabajo(c.x, c.y, c.color);
+  });
+  rect(MEC.x-22, MEC.y-17, 44, 34, "#6b4a3a");
+  [-12, 0, 12].forEach(d => circulo(MEC.x+d, MEC.y, 7, "#2a1a10"));
+  rect(336, 100, 14, 70, V.resuelto ? "#1a2a1a" : "#5a5a66");
+  if (V.resuelto){ ctx.fillStyle = "#bfe8c9"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center"; ctx.fillText("↓", 330, 140); }
+};
+
+// ---- Fantasmas (los maneja el anfitrión; se sincronizan con el sistema de oleadas) ----
+function fantasmas(){ return Object.keys(OBJ).filter(k => OBJ[k].e === "fant" && !OBJ[k].borra); }
+function surgir(){
+  OBJ["z"+(idF++)] = { x:30+Math.random()*300, y:Math.random() < 0.5 ? 80 : 570, vida:60, max:60, zona:"vw",
+    e:"fant", t:T(), dir:{x:0, y:0}, pego:[], charco:0, borra:0, ult:0 };
+}
+function pensarFantasmas(t, dt){
+  const vivos = [ella, el].filter(p => p.zona === "vw" && (conn || p === yo));
+  if (!vivos.length) return;
+  fantasmas().forEach(k => {
+    const m = OBJ[k];
+    if (activo("jaula") && jaula.obj === m) return;
+    const p = vivos.slice().sort((a, b) => Math.hypot(a.x-m.x, a.y-m.y) - Math.hypot(b.x-m.x, b.y-m.y))[0];
+    const dx = p.x-m.x, dy = p.y-m.y, d = Math.hypot(dx, dy) || 1;
+    if (d > 18){ m.x += dx/d*40*dt; m.y += dy/d*40*dt; }
+    else if (t - m.ult > 1.2){ herir(p, 8); m.ult = t; }
+  });
+  if (!V.resuelto && fantasmas().length < 2 && t > V.sigSpawn){ surgir(); V.sigSpawn = t + 6; }
+}
+function fantasma(m, t){
+  ctx.save(); ctx.globalAlpha = m.borra ? Math.max(0, 1-(t-m.borra)) : 1;
+  for (let i = 0; i < 5; i++)
+    circulo(m.x-12+i*6+Math.sin(t*4+i)*2, m.y-6+Math.cos(t*3+i)*3, 11-(i%2)*3, "rgba(70,60,85,.85)");
+  [-12, 12].forEach(d => { circulo(m.x+d, m.y+10, 6, "#1a1a1a"); circulo(m.x+d, m.y+10, 2, "#777"); });
+  circulo(m.x-4, m.y-9, 2, "#e7c6ff"); circulo(m.x+5, m.y-9, 2, "#e7c6ff");
+  ctx.restore(); barraVida(m, m.max);
+}
+
+// ---- Acertijo ----
+const panelM = document.createElement("div");
+panelM.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:20;padding:14px;border-radius:14px;background:#140a28f5;border:2px solid #c9a6ff;text-align:center;display:none";
+document.body.appendChild(panelM);
+
+function pintarPanel(){
+  panelM.innerHTML = "";
+  const add = txt => { const d = document.createElement("div"); d.textContent = txt; d.style.margin = "6px"; panelM.appendChild(d); };
+  add("Mecanismo oxidado");
+  add(veOrden() ? "Orden: " + V.orden.map(i => COCHES[i].emoji + " " + COCHES[i].nombre).join("  →  ")
+                : "El orden está borroso... pídeselo a ella");
+  const fila = document.createElement("div");
+  for (let i = 0; i < 3; i++){
+    const b = document.createElement("button");
+    b.textContent = V.rueda[i] < 0 ? "?" : FORMAS[V.rueda[i]];
+    b.style.cssText = "font-size:28px;width:64px;margin:4px";
+    b.onclick = () => {
+      if (yo.tipo !== "ella" && !veTodo()) return;
+      V.rueda[i] = (V.rueda[i]+1) % 4;
+      enviar({ ev:"n2", k:"rueda", i:i, v:V.rueda[i] }); pintarPanel();
+    };
+    fila.appendChild(b);
+  }
+  panelM.appendChild(fila);
+  if (!veOrden() || (yo.tipo !== "ella" && !veTodo())) add("Solo ella gira las ruedas");
+  const ac = document.createElement("button");
+  ac.textContent = "ACTIVAR"; ac.style.cssText = "font-size:18px;padding:12px 20px;margin:4px;background:#7a4fb5";
+  ac.onclick = () => { V.actYo = T(); enviar({ ev:"n2", k:"act" }); chequear(); };
+  panelM.appendChild(ac);
+}
+function chequear(){
+  if (V.resuelto) return;
+  const dos = !conn || (V.actYo && V.actOtro && Math.abs(V.actYo-V.actOtro) < 1.2);
+  if (!dos) return;
+  V.actYo = V.actOtro = 0;
+  const ok = [0, 1, 2].every(i => V.rueda[i] === V.formas[V.orden[i]]);
+  if (ok){
+    V.resuelto = true; aviso("¡Se abrió el camino! ✨");
+    if (esJefe()) fantasmas().forEach(k => OBJ[k].vida = 0);
+  } else {
+    V.rueda = [-1, -1, -1]; aviso("No era... el mecanismo se reinicia");
+    if (esJefe()){ surgir(); surgir(); }
+  }
+  if (panelAbierto) pintarPanel();
+}
+
+// Conexión: acertijo
+const configurarB2 = configurar;
+configurar = function(){
+  const orig = conn.on.bind(conn);
+  conn.on = (ev, f) => orig(ev, ev !== "data" ? f : d => {
+    if (d.ev !== "n2" || !["puzzle", "rueda", "act"].includes(d.k)) return f(d);
+    if (d.k === "puzzle"){ V.formas = d.f; V.orden = d.o; V.ok = true; }
+    else if (d.k === "rueda"){ V.rueda[d.i] = d.v; if (panelAbierto) pintarPanel(); }
+    else { V.actOtro = T(); chequear(); }
+  });
+  configurarB2();
+};
+
+// Atajo temporal (ahora también deja el Nivel 1 como terminado)
+atajo3.onclick = () => {
+  if (esJefe()){ fase4("fin"); ola.f = "ganado"; }
+  ir("frente", 180, 560);
+};
+
+// ---- Bucle del cementerio ----
+let antes10 = T();
+function bucle10(){
+  requestAnimationFrame(bucle10);
+  const t = T(), dt = Math.min(t-antes10, 0.1); antes10 = t;
+  if (!libre) return;
+  if (!V.ok && esJefe()) Object.assign(V, generarPuzzle(), { ok:true });
+  if (V.ok && conn && conn.open && V.envio !== conn && esJefe()){
+    V.envio = conn; enviar({ ev:"n2", k:"puzzle", f:V.formas, o:V.orden });
+  }
+  if (esJefe() && yo.zona === "vw" || (conn && esJefe() && (ella.zona === "vw" || el.zona === "vw"))) pensarFantasmas(t, dt);
+
+  if (yo.zona !== "vw"){ panelM.style.display = "none"; panelAbierto = false; vidaAnt = yo.vida; return; }
+  // Interrupción por golpe
+  if (yo.vida < vidaAnt - 0.5){ V.noPanel = t + 2.5; aviso("¡Te interrumpieron!"); }
+  vidaAnt = yo.vida;
+  // Abrir o cerrar el mecanismo
+  const d = Math.hypot(yo.x-MEC.x, yo.y-MEC.y);
+  if (V.ok && !V.resuelto && d < 55 && t > V.noPanel && !panelAbierto){ panelAbierto = true; pintarPanel(); }
+  if (panelAbierto && (d > 80 || t < V.noPanel || V.resuelto)) panelAbierto = false;
+  panelM.style.display = panelAbierto ? "block" : "none";
+  // Puerta al mirador (se construye en el siguiente bloque)
+  if (V.resuelto && yo.x >= 334 && yo.y >= 100 && yo.y <= 170 && t > V.avisoGate){
+    aviso("El camino al mirador se abre en el próximo bloque ✨"); V.avisoGate = t + 4;
+  }
+
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  monstruos().forEach(m => { if (m.e === "fant") fantasma(m, t); });
+  if (V.ok) COCHES.forEach((c, i) => {
+    if (Math.hypot(yo.x-c.x, yo.y-c.y) > 60) return;
+    rect(c.x-20, c.y-42, 40, 22, "#f2f2f2");
+    ctx.fillStyle = "#222"; ctx.textAlign = "center"; ctx.font = "bold 16px sans-serif";
+    ctx.fillText(vePlacas() ? FORMAS[V.formas[i]] : "░░░", c.x, c.y-26);
+  });
+  ctx.restore();
+}
+bucle10();
