@@ -43,3 +43,400 @@ function sentar(v){
   yo.sentado = v; yo.hold = false; destino = null;
   if (v){ yo.x = yo.tipo === "ella" ? 140 : 180; yo.y = 236; }
   else { yo.x = 160; yo.y = 290; H.noSit = T() + 1.5; }
+  enviar({ ev:"n2", k:"sit", v:v });
+}
+function iniciarMecer(){
+  H.ok = T();
+  H.nota = Object.assign({ t0:T()+3 }, H.nota || {});
+  H.hojas = [];
+  for (let i = 0; i < 30; i++) H.hojas.push({ x:30+Math.random()*300, t0:T()+Math.random()*6, v:30+Math.random()*40 });
+}
+function tomarNota(propia){
+  if (H.nota && H.nota.tomada) return;
+  H.nota = Object.assign(H.nota || { t0:0 }, { tomada:true });
+  recuerdos.push("«Siempre estaré aquí para escucharte, incluso cuando no encuentres las palabras»");
+  btnRec.textContent = "📝 " + recuerdos.length; btnRec.style.display = "block";
+  aviso("Recuerdo guardado 📝");
+  if (propia) enviar({ ev:"n2", k:"nota" });
+}
+addEventListener("pointerdown", e => {
+  if (e.target !== c || yo.zona !== "hamaca" || !H.nota || H.nota.tomada || T() < H.nota.t0 + 2.5) return;
+  const x = (e.clientX-ox)/s, y = (e.clientY-oy)/s;
+  if (Math.hypot(x-160, y-300) < 32) tomarNota(true);
+}, true);
+
+// ---- Botones y panel de recuerdos ----
+const estiloB = "position:fixed;bottom:16px;font-size:18px;padding:14px 20px;display:none;touch-action:none;user-select:none;";
+const btnMecer = document.createElement("button");
+btnMecer.textContent = "MECER"; btnMecer.style.cssText = estiloB + "left:20px;background:#7a4fb5";
+const btnBajar = document.createElement("button");
+btnBajar.textContent = "Bajar"; btnBajar.style.cssText = estiloB + "right:20px;background:#3a2a55";
+const btnRec = document.createElement("button");
+btnRec.style.cssText = "position:fixed;top:72px;right:10px;font-size:15px;padding:6px 10px;display:none";
+const panelRec = document.createElement("div");
+panelRec.style.cssText = "position:fixed;left:16px;right:16px;top:110px;padding:14px;border-radius:12px;background:#140a28f5;border:2px solid #c9a6ff;display:none;white-space:pre-line;z-index:20";
+[btnMecer, btnBajar, btnRec, panelRec].forEach(b => document.body.appendChild(b));
+const soltar = () => { if (yo.hold){ yo.hold = false; enviar({ ev:"n2", k:"hold", v:false }); } };
+btnMecer.onpointerdown = e => { e.preventDefault(); yo.hold = true; enviar({ ev:"n2", k:"hold", v:true }); };
+["onpointerup", "onpointerleave", "onpointercancel"].forEach(ev => btnMecer[ev] = soltar);
+btnMecer.oncontextmenu = e => e.preventDefault();
+btnBajar.onclick = () => sentar(false);
+btnRec.onclick = () => {
+  panelRec.textContent = recuerdos.join("\n\n");
+  panelRec.style.display = panelRec.style.display === "none" ? "block" : "none";
+};
+
+// Conexión: sentarse, mecer y nota
+const configurar9 = configurar;
+configurar = function(){
+  const orig = conn.on.bind(conn);
+  conn.on = (ev, f) => orig(ev, ev !== "data" ? f : d => {
+    if (d.ev !== "n2") return f(d);
+    if (d.k === "sit"){ otro.sentado = d.v; if (!d.v) otro.hold = false; }
+    else if (d.k === "hold") otro.hold = d.v;
+    else if (d.k === "nota") tomarNota(false);
+    else f(d);
+  });
+  configurar9();
+};
+
+// ---- Dibujo de los escenarios ----
+function rect(x, y, w, h, color){ ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function dibujarFrente(){
+  rect(0, 0, 360, 640, "#0e1424");
+  rect(10, 470, 340, 140, "#3a3550"); rect(10, 30, 70, 440, "#3a3550");
+  rect(100, 40, 250, 340, "#c9b8a0");
+  rect(130, 90, 60, 50, "#2a3a55"); rect(240, 90, 60, 50, "#2a3a55"); rect(190, 200, 44, 100, "#4a3020");
+  rect(100, 380, 250, 14, "#8a7a6a");
+  rect(100, 400, 48, 40, "#2f5a36"); rect(212, 400, 48, 40, "#2f5a36");
+  for (let i = 0; i < 5; i++){ circulo(108+i*9, 415, 3, "#f48fb1"); circulo(220+i*9, 415, 3, "#ffd25a"); }
+  for (let y = 390; y < 470; y += 14) rect(150, y, 60, 4, "#b8a894");
+}
+function dibujarPorche(){
+  rect(0, 0, 360, 640, "#1a1420");
+  rect(0, 0, 360, 270, "#cdbba0");
+  rect(40, 70, 70, 80, "#2a3a55"); rect(250, 70, 70, 80, "#2a3a55"); rect(150, 60, 60, 140, "#4a3020");
+  rect(0, 270, 360, 330, "#8a7a6a");
+  rect(300, 270, 60, 120, "#b8a894"); rect(300, 440, 60, 150, "#b8a894");
+  rect(300, 380, 60, 60, "#4a3020");
+  for (let i = 0; i < 3; i++) rect(322+i*10, 386, 4, 48, "#2a1a10");
+  rect(40, 320, 40, 30, "#6b4a2a"); circulo(60, 322, 28, "#2f5a36"); circulo(52, 316, 5, "#f48fb1");
+  circulo(150, 370, 22, "#c8a165"); circulo(112, 392, 12, "#b8904f"); circulo(190, 350, 12, "#b8904f");
+  rect(150, 585, 60, 15, "#b8a894");
+}
+function dibujarHamaca(t){
+  const amp = H.ok ? Math.min(1, (t-H.ok)/6) : 0, sac = amp*3*Math.sin(t*9);
+  rect(0, 0, 360, 640, "#102418"); rect(20, 60, 320, 545, "#3d2f22");
+  rect(280, 56, 60, 8, "#b8a894"); rect(40, 598, 60, 10, "#4a3020");
+  for (let i = 0; i < 14; i++) circulo(40+(i*37)%90, 390+Math.floor(i/3)*38, 5, i%2 ? "#f48fb1" : "#ffd25a");
+  for (let i = 0; i < 5; i++) circulo(40+i*22, 560, 14, "#1f4d2b");
+  circulo(70, 230, 14, "#5b3b2a"); circulo(250, 230, 14, "#5b3b2a");
+  const dy = amp*18*Math.sin(t*(2+4*amp));
+  ctx.fillStyle = "#7a4fb5"; ctx.beginPath(); ctx.ellipse(160, 236+dy*0.4, 56, 12, 0, 0, 6.3); ctx.fill();
+  return { amp, sac, dy };
+}
+function dibujarVW(){ rect(0, 0, 360, 640, "#0f1218"); }
+
+// ---- Botón temporal para probar ----
+const atajo3 = document.createElement("button");
+atajo3.textContent = "Ir al Nivel 2";
+atajo3.style.cssText = "position:fixed;top:108px;left:10px;font-size:13px;padding:6px 10px;display:none";
+atajo3.onclick = () => ir("frente", 180, 560);
+document.body.appendChild(atajo3);
+
+const ZONAS = ["frente", "porche", "hamaca", "vw"];
+function bucle9(){
+  requestAnimationFrame(bucle9);
+  const t = T(), dt = Math.min(t-antes9, 0.1); antes9 = t;
+  if (!libre) return;
+  atajo3.style.display = yo.zona === "fuera" ? "block" : "none";
+  const z = yo.zona;
+  if (!ZONAS.includes(z)){
+    [btnMecer, btnBajar].forEach(b => b.style.display = "none");
+    return;
+  }
+  barraBtn.style.display = "none";
+  // Puertas
+  if (z === "frente"){
+    if (yo.x >= 150 && yo.x <= 210 && yo.y <= 392) return ir("porche", 180, 560);
+    if (yo.x <= 80 && yo.y <= 36) return ir("vw", 45, 590);
+  } else if (z === "porche"){
+    if (yo.y >= 588 && yo.x >= 150 && yo.x <= 210) return ir("frente", 180, 420);
+    if (yo.x >= 328 && yo.y > 380 && yo.y < 440) return ir("hamaca", 300, 100);
+  } else if (z === "hamaca"){
+    if (yo.y <= 64 && yo.x >= 280) return ir("porche", 270, 410);
+    if (yo.y >= 600 && yo.x <= 110) return ir("frente", 330, 540);
+    if (!yo.sentado && t > H.noSit && Math.hypot(yo.x-160, yo.y-236) < 40) sentar(true);
+  } else if (yo.y >= 606) return ir("frente", 45, 60);
+
+  // Mecer: los dos sentados y presionando a la vez 4 s
+  const juntos2 = yo.sentado && (!conn || otro.sentado);
+  const ambosHold = yo.hold && (!conn || otro.hold);
+  if (z === "hamaca" && juntos2 && !H.ok){
+    H.prog = ambosHold ? Math.min(4, H.prog+dt) : Math.max(0, H.prog-dt*2);
+    if (H.prog >= 4) iniciarMecer();
+  }
+  btnMecer.style.display = z === "hamaca" && juntos2 && !H.ok ? "block" : "none";
+  btnBajar.style.display = z === "hamaca" && yo.sentado ? "block" : "none";
+
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  let mov = { amp:0, sac:0, dy:0 };
+  if (z === "frente") dibujarFrente();
+  else if (z === "porche") dibujarPorche();
+  else if (z === "hamaca") mov = dibujarHamaca(t);
+  else dibujarVW();
+
+  [ella, el].sort((a, b) => a.y-b.y).forEach(p => {
+    if (p.zona !== z) return;
+    const sube = p.sentado ? mov.dy*0.4 : 0;
+    ctx.save(); ctx.translate(0, sube);
+    persona(p, t); barraVida(p, CFG.vida);
+    ctx.restore();
+  });
+
+  if (z === "hamaca"){
+    circulo(70+mov.sac, 215, 48, "rgba(31,77,43,.75)");
+    circulo(250-mov.sac, 215, 48, "rgba(31,77,43,.75)");
+    if (H.ok) (H.hojas || []).forEach(h => {
+      if (t < h.t0) return;
+      const y = 120 + ((t-h.t0)*h.v) % 520;
+      circulo(h.x+Math.sin(y/20)*10, y, 4, "#6aa84f");
+    });
+    if (H.nota && !H.nota.tomada && t >= H.nota.t0){
+      const k = Math.min(1, (t-H.nota.t0)/2.5);
+      rect(150, 110+190*k, 20, 14, "#fff3b0");
+      ctx.fillStyle = "#5b3b5e"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("✉", 160, 121+190*k);
+    }
+    if (juntos2 && !H.ok){
+      rect(80, 590, 200, 10, "#000"); rect(81, 591, 198*H.prog/4, 8, "#c9a6ff");
+    }
+  }
+  ctx.restore();
+}
+bucle9();
+
+// ===== NIVEL 2 · Bloque 2: cementerio de Volkswagen =====
+const FORMAS = ["▲", "●", "■", "★"];
+const COCHES = [
+  { x:70,  y:300, color:"#2b6cb0", nombre:"azul izquierda", emoji:"🔵" },
+  { x:180, y:210, color:"#c0392b", nombre:"rojo",           emoji:"🔴" },
+  { x:290, y:300, color:"#2b6cb0", nombre:"azul derecha",   emoji:"🔵" }
+];
+const ADORNO = [[60,150],[300,150],[120,390],[240,390],[50,520],[310,520],[120,570],[240,570],[180,120]];
+const MEC = { x:180, y:470 };
+const V = { ok:false, formas:[], orden:[], rueda:[-1,-1,-1], resuelto:false,
+  envio:null, sigSpawn:0, actYo:0, actOtro:0, noPanel:0, avisoGate:0 };
+let idF = 100, panelAbierto = false, vidaAnt = 100;
+
+function generarPuzzle(){
+  const mezcla = a => a.slice().sort(() => Math.random()-0.5);
+  return { formas:mezcla([0,1,2,3]).slice(0,3), orden:mezcla([0,1,2]) };
+}
+const veTodo = () => !conn;
+const veOrden = () => yo.tipo === "ella" || veTodo();
+const vePlacas = () => yo.tipo === "el" || veTodo();
+
+const pasableB2 = pasable;
+pasable = function(x, y){
+  if (yo.zona !== "vw") return pasableB2(x, y);
+  if (x < 12 || x > 348 || y < 62 || y > 610) return false;
+  const bloq = ADORNO.concat(COCHES.map(c => [c.x, c.y])).concat([[MEC.x, MEC.y]]);
+  return !bloq.some(([cx, cy]) => Math.abs(x-cx) < 28 && Math.abs(y-cy) < 17);
+};
+function escarabajo(x, y, color){
+  ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, 22, 12, 0, 0, 6.3); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(x, y-2, 10, 6, 0, 0, 6.3); ctx.fill();
+  circulo(x-14, y+11, 4, "#111"); circulo(x+14, y+11, 4, "#111");
+}
+dibujarVW = function(){
+  const t = T();
+  rect(0, 0, 360, 640, "#0b0f14"); rect(20, 60, 320, 550, "#2a2620");
+  for (let i = 0; i < 14; i++) circulo(30+(i*53)%300, 80+(i*97)%500, 9, "rgba(40,80,45,.5)");
+  ADORNO.forEach(([x, y]) => escarabajo(x, y, "#3b6ea5"));
+  COCHES.forEach(c => {
+    circulo(c.x, c.y, 38, "rgba(255,235,150," + (0.1+0.05*Math.sin(t*3)) + ")");
+    escarabajo(c.x, c.y, c.color);
+  });
+  rect(MEC.x-22, MEC.y-17, 44, 34, "#6b4a3a");
+  [-12, 0, 12].forEach(d => circulo(MEC.x+d, MEC.y, 7, "#2a1a10"));
+  rect(336, 100, 14, 70, V.resuelto ? "#1a2a1a" : "#5a5a66");
+  if (V.resuelto){ ctx.fillStyle = "#bfe8c9"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center"; ctx.fillText("↓", 330, 140); }
+};
+
+// ---- Fantasmas (los maneja el anfitrión; se sincronizan con las oleadas) ----
+function fantasmas(){ return Object.keys(OBJ).filter(k => OBJ[k].e === "fant" && !OBJ[k].borra); }
+function surgir(){
+  OBJ["z"+(idF++)] = { x:30+Math.random()*300, y:Math.random() < 0.5 ? 80 : 570, vida:60, max:60, zona:"vw",
+    e:"fant", t:T(), dir:{x:0, y:0}, pego:[], charco:0, borra:0, ult:0 };
+}
+function pensarFantasmas(t, dt){
+  const vivos = [ella, el].filter(p => p.zona === "vw" && (conn || p === yo));
+  if (!vivos.length) return;
+  fantasmas().forEach(k => {
+    const m = OBJ[k];
+    if (activo("jaula") && jaula.obj === m) return;
+    const p = vivos.slice().sort((a, b) => Math.hypot(a.x-m.x, a.y-m.y) - Math.hypot(b.x-m.x, b.y-m.y))[0];
+    const dx = p.x-m.x, dy = p.y-m.y, d = Math.hypot(dx, dy) || 1;
+    if (d > 18){ m.x += dx/d*40*dt; m.y += dy/d*40*dt; }
+    else if (t - m.ult > 1.2){ herir(p, 8); m.ult = t; }
+  });
+  if (!V.resuelto && fantasmas().length < 2 && t > V.sigSpawn){ surgir(); V.sigSpawn = t + 6; }
+}
+function fantasma(m, t){
+  ctx.save(); ctx.globalAlpha = m.borra ? Math.max(0, 1-(t-m.borra)) : 1;
+  for (let i = 0; i < 5; i++)
+    circulo(m.x-12+i*6+Math.sin(t*4+i)*2, m.y-6+Math.cos(t*3+i)*3, 11-(i%2)*3, "rgba(70,60,85,.85)");
+  [-12, 12].forEach(d => { circulo(m.x+d, m.y+10, 6, "#1a1a1a"); circulo(m.x+d, m.y+10, 2, "#777"); });
+  circulo(m.x-4, m.y-9, 2, "#e7c6ff"); circulo(m.x+5, m.y-9, 2, "#e7c6ff");
+  ctx.restore(); barraVida(m, m.max);
+}
+
+// ---- Acertijo ----
+const panelM = document.createElement("div");
+panelM.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:20;padding:14px;border-radius:14px;background:#140a28f5;border:2px solid #c9a6ff;text-align:center;display:none";
+document.body.appendChild(panelM);
+
+function pintarPanel(){
+  panelM.innerHTML = "";
+  const add = txt => { const d = document.createElement("div"); d.textContent = txt; d.style.margin = "6px"; panelM.appendChild(d); };
+  add("Mecanismo oxidado");
+  add(veOrden() ? "Orden: " + V.orden.map(i => COCHES[i].emoji + " " + COCHES[i].nombre).join("  →  ")
+                : "El orden está borroso... pídeselo a ella");
+  const fila = document.createElement("div");
+  for (let i = 0; i < 3; i++){
+    const b = document.createElement("button");
+    b.textContent = V.rueda[i] < 0 ? "?" : FORMAS[V.rueda[i]];
+    b.style.cssText = "font-size:28px;width:64px;margin:4px";
+    b.onclick = () => {
+      if (yo.tipo !== "ella" && !veTodo()) return;
+      V.rueda[i] = (V.rueda[i]+1) % 4;
+      enviar({ ev:"n2", k:"rueda", i:i, v:V.rueda[i] }); pintarPanel();
+    };
+    fila.appendChild(b);
+  }
+  panelM.appendChild(fila);
+  if (!veOrden() || (yo.tipo !== "ella" && !veTodo())) add("Solo ella gira las ruedas");
+  const ac = document.createElement("button");
+  ac.textContent = "ACTIVAR"; ac.style.cssText = "font-size:18px;padding:12px 20px;margin:4px;background:#7a4fb5";
+  ac.onclick = () => { V.actYo = T(); enviar({ ev:"n2", k:"act" }); chequear(); };
+  panelM.appendChild(ac);
+}
+function chequear(){
+  if (V.resuelto) return;
+  const dos = !conn || (V.actYo && V.actOtro && Math.abs(V.actYo-V.actOtro) < 1.2);
+  if (!dos) return;
+  V.actYo = V.actOtro = 0;
+  const ok = [0, 1, 2].every(i => V.rueda[i] === V.formas[V.orden[i]]);
+  if (ok){
+    V.resuelto = true; aviso("¡Se abrió el camino! ✨");
+    if (esJefe()) fantasmas().forEach(k => OBJ[k].vida = 0);
+  } else {
+    V.rueda = [-1, -1, -1]; aviso("No era... el mecanismo se reinicia");
+    if (esJefe()){ surgir(); surgir(); }
+  }
+  if (panelAbierto) pintarPanel();
+}
+
+// Conexión: acertijo
+const configurarB2 = configurar;
+configurar = function(){
+  const orig = conn.on.bind(conn);
+  conn.on = (ev, f) => orig(ev, ev !== "data" ? f : d => {
+    if (d.ev !== "n2" || !["puzzle", "rueda", "act"].includes(d.k)) return f(d);
+    if (d.k === "puzzle"){ V.formas = d.f; V.orden = d.o; V.ok = true; }
+    else if (d.k === "rueda"){ V.rueda[d.i] = d.v; if (panelAbierto) pintarPanel(); }
+    else { V.actOtro = T(); chequear(); }
+  });
+  configurarB2();
+};
+
+atajo3.onclick = () => {
+  if (esJefe()){ fase4("fin"); ola.f = "ganado"; }
+  ir("frente", 180, 560);
+};
+
+// ---- Bucle del cementerio ----
+let antes10 = T();
+function bucle10(){
+  requestAnimationFrame(bucle10);
+  const t = T(), dt = Math.min(t-antes10, 0.1); antes10 = t;
+  if (!libre) return;
+  if (!V.ok && esJefe()) Object.assign(V, generarPuzzle(), { ok:true });
+  if (V.ok && conn && conn.open && V.envio !== conn && esJefe()){
+    V.envio = conn; enviar({ ev:"n2", k:"puzzle", f:V.formas, o:V.orden });
+  }
+  if (esJefe() && (yo.zona === "vw" || (conn && (ella.zona === "vw" || el.zona === "vw")))) pensarFantasmas(t, dt);
+
+  if (yo.zona !== "vw"){ panelM.style.display = "none"; panelAbierto = false; vidaAnt = yo.vida; return; }
+  if (yo.vida < vidaAnt - 0.5){ V.noPanel = t + 2.5; aviso("¡Te interrumpieron!"); }
+  vidaAnt = yo.vida;
+  const d = Math.hypot(yo.x-MEC.x, yo.y-MEC.y);
+  if (V.ok && !V.resuelto && d < 55 && t > V.noPanel && !panelAbierto){ panelAbierto = true; pintarPanel(); }
+  if (panelAbierto && (d > 80 || t < V.noPanel || V.resuelto)) panelAbierto = false;
+  panelM.style.display = panelAbierto ? "block" : "none";
+
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
+  monstruos().forEach(m => { if (m.e === "fant") fantasma(m, t); });
+  if (V.ok) COCHES.forEach((cc, i) => {
+    if (Math.hypot(yo.x-cc.x, yo.y-cc.y) > 60) return;
+    rect(cc.x-20, cc.y-42, 40, 22, "#f2f2f2");
+    ctx.fillStyle = "#222"; ctx.textAlign = "center"; ctx.font = "bold 16px sans-serif";
+    ctx.fillText(vePlacas() ? FORMAS[V.formas[i]] : "░░░", cc.x, cc.y-26);
+  });
+  ctx.restore();
+}
+bucle10();
+
+// ===== NIVEL 2 · Bloque 3: mirador y constelación 512 =====
+const DIG = [
+  { x0:40,  pts:[[1,0],[0,0],[0,1],[1,1],[1,2],[0,2]] },
+  { x0:150, pts:[[0.1,0.45],[0.5,0],[0.5,1],[0.5,2]] },
+  { x0:235, pts:[[0,0],[1,0],[1,1],[0,1],[0,2],[1,2]] }
+];
+const ESTR = [];
+DIG.forEach((d, di) => d.pts.forEach(p => ESTR.push({ x:d.x0+p[0]*70, y:95+p[1]*70, di:di })));
+const M = { i:0, fallo:0, hecho:false, guardado:false, aviso:false, tFin:0 };
+let cieloTocado = false;
+
+const pasableB3 = pasable;
+pasable = function(x, y){
+  if (yo.zona !== "mirador") return pasableB3(x, y);
+  return x >= 20 && x <= 340 && y >= 400 && y <= 610;
+};
+
+const tarjeta = document.createElement("div");
+tarjeta.style.cssText = "position:fixed;left:24px;right:24px;top:22%;padding:18px;border-radius:14px;background:#0a0f24ee;border:2px solid #ffd25a;font-size:20px;line-height:1.5;text-align:center;font-style:italic;display:none;z-index:20";
+document.body.appendChild(tarjeta);
+
+function terminar(){
+  if (M.hecho) return;
+  M.hecho = true; M.tFin = T();
+  if (!M.guardado){
+    M.guardado = true;
+    recuerdos.push("Constelación 512: «Mientras haya estrellas, siempre te pediré como deseo. Te amo»");
+    btnRec.textContent = "📝 " + recuerdos.length; btnRec.style.display = "block";
+  }
+  tarjeta.textContent = "«Mientras haya estrellas, siempre te pediré como deseo. Te amo»";
+  tarjeta.style.display = "block";
+  setTimeout(() => tarjeta.style.display = "none", 9000);
+}
+function avanzar(n){ M.i = n; if (n >= ESTR.length) terminar(); }
+
+function tocarEstrella(e){
+  if (e.target !== c || yo.zona !== "mirador") return;
+  const p = e.changedTouches ? e.changedTouches[0] : e;
+  const x = (p.clientX-ox)/s, y = (p.clientY-oy)/s;
+  if (y > 375 || M.hecho) return;
+  e.preventDefault(); e.stopPropagation();
+  cieloTocado = e.type === "touchstart";
+  let k = -1, dm = 26;
+  ESTR.forEach((q, i) => { const d = Math.hypot(q.x-x, q.y-y); if (d < dm){ dm = d; k = i; } });
+  if (k < 0 || k < M.i) return;
+  if (k !== M.i){ M.fallo = T(); return; }
+  const duenio = k % 2 ? "el" : "ella";
+  if (conn && yo.tipo !== duenio){ aviso(duenio === "el" ? "Esa estrella la toca él 💜" : "Esa estrella la toca ella 🌸"); return; }
+  avanzar(k+1); enviar({ ev:"n2", k:"star", i:M.i });
+}
+["touchstart", "mousedown"].forEach(ev => addEventListener(ev, tocarEstrella, { capture:true, passive:false }));
+addEventListener
