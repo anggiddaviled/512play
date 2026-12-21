@@ -136,3 +136,19 @@ function bucle16(){
   });
 }
 bucle16();
+// ===== PARCHE fase 3: ciclo más largo para que el escudo llegue a tiempo =====
+// "¡ESCUDO!" aparece a los 6.5 s y el corte llega a los 9.2 s.
+// El escudo dura 3 s: si lo activas cuando aparece el aviso, siempre cubre el corte.
+const pensarJefeB9 = pensarJefe;
+let sub3 = "", r03 = 0;
+pensarJefe = function(t, dt){
+  if (ST.fase === 3 && ST.sub === "aviso"){
+    if (sub3 !== "aviso") r03 = t;
+    if (t < ST.cong) r03 += dt;                     // si están inmovilizados, el reloj se detiene
+    const r = t - r03;
+    const f = r < 6.5 ? r*(3/6.5) : 3 + (r-6.5)*(2.5/2.7);
+    ST.ts0 = t - f;                                 // el tiempo interno avanza más despacio
+  }
+  sub3 = ST.fase === 3 ? ST.sub : "";
+  pensarJefeB9(t, dt);
+};
