@@ -1,12 +1,51 @@
 // ===== NIVEL 2 · Bloque 5b: la barra en tres pedazos =====
+// Laberinto nuevo: más rincones sin salida y sin atajos (cada puerta cierra un solo pasillo)
+sem = 512;
+mapa.forEach(f => f.fill(1));
+(function(){
+  const dentro = Array.from({ length:CH }, () => Array(CW).fill(false));
+  const front = [];
+  const abrir = (i, j) => {
+    dentro[j][i] = true; mapa[2*j+1][2*i+1] = 0;
+    DIR4.forEach(d => {
+      const a = i+d[0], b = j+d[1];
+      if (a >= 0 && a < CW && b >= 0 && b < CH && !dentro[b][a]) front.push([a, b, i, j]);
+    });
+  };
+  abrir(0, CH-1);
+  while (front.length){
+    const k = Math.floor(rnd()*front.length);
+    const [a, b, i, j] = front.splice(k, 1)[0];
+    if (dentro[b][a]) continue;
+    mapa[j+b+1][i+a+1] = 0;
+    abrir(a, b);
+  }
+})();
+prof.forEach(f => f.fill(-1));
+(function(){
+  const cola = [[1, TH-2]]; prof[TH-2][1] = 0;
+  while (cola.length){
+    const [x, y] = cola.shift();
+    DIR4.forEach(([dx, dy]) => {
+      const a = x+dx, b = y+dy;
+      if (mapa[b] && mapa[b][a] === 0 && prof[b][a] < 0){ prof[b][a] = prof[y][x]+1; cola.push([a, b]); }
+    });
+  }
+})();
+celdas.length = 0;
+prof.forEach((fila, r) => fila.forEach((d, c2) => { if (d >= 0) celdas.push({ c:c2, r:r, d:d }); }));
+const meta2 = celdas.reduce((m, q) => q.d > m.d ? q : m);
+meta.c = meta2.c; meta.r = meta2.r; meta.d = meta2.d;
+
 const FR = [false, false, false];
 const G = { g1:false, t1:0, hasta3:0, abierta3:false };
 const centro = q => ({ x:q.c*40+20, y:20+q.r*40+20 });
 const vecinosAbiertos = q => DIR4.filter(([dx, dy]) => mapa[q.r+dy] && mapa[q.r+dy][q.c+dx] === 0);
 
-// Rincones sin salida del laberinto (siempre los mismos)
+// Rincones sin salida (siempre los mismos)
 const hojasC = celdas.filter(q => q.c%2 === 1 && q.r%2 === 1 && q.d > 0);
-const ord = hojasC.filter(q => vecinosAbiertos(q).length === 1).sort((a, b) => a.d-b.d);
+const hojasFin = hojasC.filter(q => vecinosAbiertos(q).length === 1).sort((a, b) => a.d-b.d);
+const ord = hojasFin.length >= 3 ? hojasFin : hojasC.slice().sort((a, b) => a.d-b.d);
 const elegir = (obj, lista, excl) => lista.filter(q => !excl.includes(q))
   .sort((a, b) => Math.abs(a.d-obj)-Math.abs(b.d-obj))[0];
 const F3 = ord[ord.length-1];
@@ -21,7 +60,15 @@ const LV = elegir(meta.d*0.8, otras, [PL1, PL2]);
 const puerta = q => { const d = vecinosAbiertos(q)[0]; return { c:q.c+d[0], r:q.r+d[1] }; };
 const PU1 = puerta(F1), PU3 = puerta(F3);
 mapa[PU1.r][PU1.c] = 1; mapa[PU3.r][PU3.c] = 1;
-BARRA.x = BARRA.y = -999;                      // ya no hay una sola barra: son tres pedazos
+BARRA.x = BARRA.y = -999;
+
+// Posiciones de las ratas (lejos de los pedazos)
+RATAS_POS.length = 0;
+[0.2, 0.35, 0.5, 0.65, 0.8].forEach(f => {
+  const q = elegir(meta.d*f, hojasC, [F1, F2, F3, PL1, PL2, LV]);
+  const p = q ? centro(q) : null;
+  if (p && !RATAS_POS.some(r => r.x === p.x && r.y === p.y)) RATAS_POS.push(p);
+});
 
 // Sala de ratas: 3 ratas más alrededor del pedazo 2
 const spawnRatas0 = spawnRatas;
@@ -68,7 +115,7 @@ function bucle14(){
   requestAnimationFrame(bucle14);
   const t = T(), dt = Math.min(t-antes14, 0.1); antes14 = t;
   if (!libre) return;
-  if (AL.tiene && BARRA.x < 0){ BARRA.x = 60; BARRA.y = 560; }      // la escalera sale donde cayeron
+  if (AL.tiene && BARRA.x < 0){ BARRA.x = 60; BARRA.y = 560; }
   if (yo.zona !== "alc") return;
 
   // Puerta 1: dos placas a la vez (sola, basta una)
