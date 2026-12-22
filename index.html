@@ -1130,6 +1130,15 @@ document.write('<script src="nivel2f.js?v=' + Date.now() + '"><\/script>');
 document.write('<script src="nivel2g.js?v=' + Date.now() + '"><\/script>');
 </script>
 </script>
+  <script>
+setTimeout(() => {
+  const lista = [["nivel2","bucle12"],["nivel2b","bucle13"],["nivel2c","bucle14"],["nivel2d","bucle15"],["nivel2e","bucle16"],["nivel2f","bucle17"],["nivel2g","bucle18"]];
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;top:0;left:0;right:0;background:#000b;color:#fff;font-size:11px;padding:3px 6px;z-index:98;pointer-events:none";
+  d.textContent = lista.map(([n, f]) => n + (typeof window[f] === "function" ? " ✅" : " ❌")).join("  ");
+  document.body.appendChild(d);
+}, 1500);
+  </script>w
 </body>
 </html>
 
