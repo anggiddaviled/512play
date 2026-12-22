@@ -1,5 +1,6 @@
 // ===== NIVEL 3 · Parte 3b: grafiti =====
-const GR_PUNTO = { x:188, y:430 };
+const GR_PUNTO = { x:260, y:232 };
+N3.n3hogar.cosas.push([228,189,64,30,"#f4e6d4",""]);
 let grOps = [];
 try { grOps = JSON.parse(localStorage.getItem("grafiti")) || []; } catch(e){}
 function grGuardar(){ try { localStorage.setItem("grafiti", JSON.stringify(grOps)); } catch(e){} }
@@ -10,7 +11,7 @@ document.body.appendChild(grPanel);
 ["pointerdown","touchstart","touchend","click"].forEach(e => grPanel.addEventListener(e, ev => ev.stopPropagation()));
 const grLienzo = document.createElement("canvas");
 grLienzo.width = 300; grLienzo.height = 200;
-grLienzo.style.cssText = "width:320px;max-width:95%;background:#e8d5c0;border-radius:8px;touch-action:none;display:block;margin:0 auto 10px";
+grLienzo.style.cssText = "display:block;width:320px;max-width:95%;margin:0 auto 68px;touch-action:none;background:linear-gradient(#f7ecdc,#e3cfb5);box-shadow:0 14px 0 #6d4c33,0 54px 0 #a89878";
 grPanel.appendChild(grLienzo);
 const grCtx = grLienzo.getContext("2d");
 
@@ -49,9 +50,8 @@ grLienzo.addEventListener("pointermove", e => {
 ["pointerup","pointercancel","pointerleave"].forEach(e => grLienzo.addEventListener(e, () => grAntes = null));
 
 const grEstilo = "font-size:20px;margin:4px;padding:6px 10px";
-["#e3344f","#2f7de1","#2fa35a","#f0a81a","#8a3fc7","#111111"].forEach(c => {
-  const b = lavBoton("●", grEstilo + ";color:" + c + ";background:#fff", () => { grColor = c; grSello = null; }, grPanel);
-});
+["#e3344f","#2f7de1","#2fa35a","#f0a81a","#8a3fc7","#111111"].forEach(c =>
+  lavBoton("●", grEstilo + ";color:" + c + ";background:#fff", () => { grColor = c; grSello = null; }, grPanel));
 grPanel.appendChild(document.createElement("br"));
 ["❤️","⭐","🐾","♾️"].forEach(i => lavBoton(i, grEstilo, () => grSello = i, grPanel));
 lavBoton("Frase", grEstilo, () => {
@@ -72,9 +72,10 @@ function bucle23(){
   grAbrir.style.display = aqui && Math.hypot(yo.x-GR_PUNTO.x, yo.y-GR_PUNTO.y) < 40 ? "block" : "none";
   if (!aqui) return;
   ctx.save(); ctx.translate(ox, oy); ctx.scale(s, s);
-  ctx.translate(169, 394); 
-  ctx.fillStyle = "#f4e6d4"; ctx.fillRect(0, 0, 42, 28);
-  ctx.scale(0.14, 0.14); grOps.forEach(o => grPintar(ctx, o));
+  ctx.fillStyle = "#f4e6d4"; ctx.fillRect(228, 189, 64, 36);
+  ctx.fillStyle = "#6d4c33"; ctx.fillRect(228, 225, 64, 4);
+  ctx.translate(236, 191);
+  ctx.scale(0.16, 0.16); grOps.forEach(o => grPintar(ctx, o));
   ctx.restore();
 }
 bucle23();
